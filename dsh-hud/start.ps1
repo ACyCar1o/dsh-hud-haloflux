@@ -75,18 +75,12 @@ function Log($msg) {
 
 Write-Host "DSH HUD starting on http://127.0.0.1:$Port/" -ForegroundColor Cyan
 
-# 顺手把壁纸落到正确的屏幕（iPad/spacedesk 优先，否则主屏），不再写死显示器编号
-$fix = Join-Path $PSScriptRoot 'fix-wallpaper-screen.ps1'
-if (Test-Path $fix) {
-  Start-Detached -File 'powershell.exe' -Arguments ('-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "' + $fix + '" -Quiet -WaitLively 90') | Out-Null
-}
-
-# 解锁自动重载壁纸（只起一个）
+# Watch spacedesk reconnects, including late connections after login.
 $unlock = Join-Path $PSScriptRoot 'unlock-reload.ps1'
 $running = Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -like '*unlock-reload.ps1*' }
 if (-not $running -and (Test-Path $unlock)) {
   Start-Detached -File 'powershell.exe' -Arguments ('-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "' + $unlock + '"') | Out-Null
-  Log 'unlock watcher started'
+  Log 'tablet watcher started'
 }
 
 # 确保守护在跑（conhost --headless，无窗口）；node 由 daemon.ps1 负责看护

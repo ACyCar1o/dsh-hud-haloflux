@@ -36,16 +36,6 @@ function PortBusy {
 
 Log 'daemon started'
 
-# one-shot: assign the wallpaper to the right screen (hidden)
-$fix = Join-Path $here 'fix-wallpaper-screen.ps1'
-if (Test-Path $fix) {
-  try {
-    Start-Process -FilePath 'conhost.exe' `
-      -ArgumentList @('--headless', 'powershell.exe', '-NoProfile', '-WindowStyle', 'Hidden', '-ExecutionPolicy', 'Bypass', '-File', $fix, '-Quiet', '-WaitLively', '60') `
-      -WindowStyle Hidden | Out-Null
-  } catch {}
-}
-
 $livelyExe = 'C:\Program Files\Lively Wallpaper\Lively.exe'
 $livelyTick = 0
 
