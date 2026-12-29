@@ -1,8 +1,14 @@
 # 安装 · Windows
 
-**4 步，约 5–10 分钟**（含下载 Lively）。装完之后，桌面壁纸上会出现一个跟随 DSH 干活而变化的科幻光环。
+[返回首页](README.md) · [下载便携包](https://github.com/ACyCar1o/dsh-hud-haloflux/releases/latest/download/DSH-HUD-portable.zip) · [故障排查](#diagnosis) · [数据目录](#data-paths) · [卸载](#uninstall)
 
-![整体画面](docs/screenshots/overview-131.png)
+| 使用方式 | 完成哪些步骤 | 额外条件 |
+|---|---|---|
+| 浏览器预览 | 1–3 | 不需要 Lively 或平板 |
+| 桌面壁纸 | 1–4 | Lively 内手动选择显示器 |
+| 平板重连 | 1–4，再看[副屏恢复](#tablet) | PowerShell 7、兼容的 Lively 桌面版和 spacedesk |
+
+![整体画面](docs/screenshots/overview-1312.png)
 
 > 只看效果、先不装壁纸也行：第 3 步装完就能在浏览器打开 <http://127.0.0.1:7788/> 预览。
 > 图片路径是相对仓库根目录的；单独把本文件发给别人时，图片会显示不出来，这是正常的。
@@ -50,7 +56,7 @@ node -p "typeof require('node:zlib').zstdDecompressSync"
 
 ## 第 2 步 · 下载并解压
 
-1. 打开仓库页面，点右上角 **Code → Download ZIP**
+1. 下载 [DSH-HUD-portable.zip](https://github.com/ACyCar1o/dsh-hud-haloflux/releases/latest/download/DSH-HUD-portable.zip)。需要开发分支时才选择 Code → Download ZIP。
 2. 解压到**一个固定的、以后不会删的目录**，例如：
 
 ```
@@ -61,7 +67,7 @@ D:\Apps\dsh-hud\
 
 ⚠️ **两个文件夹必须同级**（都在你解压出来的这一层里），缺一个都跑不起来。
 
-⚠️ 不要放在：桌面、下载文件夹、临时目录、OneDrive 同步目录 —— 路径变动或同步都会让自启失效。
+示例盘符可替换，支持中文和空格。避免临时路径，移动安装目录会使原启动项失效。
 
 ---
 
@@ -121,11 +127,28 @@ powershell -NoProfile -ExecutionPolicy Bypass -File dsh-hud\verify-after-reboot.
 
 此检查验证登录项、守护、端口及页面心跳，浏览器预览也能产生心跳。请另行核实目标屏幕。
 
-## 出问题了？先看这 3 个
+<a id="diagnosis"></a>
+
+## 按现象排查
+
+先保存工作，保留其他屏幕现有布局。从独立 PowerShell 运行以下只读检查。
+
+```powershell
+node -v
+Get-NetTCPConnection -State Listen -LocalPort 7788 -ErrorAction SilentlyContinue | Select-Object LocalAddress,OwningProcess
+Invoke-RestMethod http://127.0.0.1:7788/stats | Select-Object service,version,pageVer,clients,sampleAt,canvasFps,cardFps
+```
+
+| 检查结果 | 下一步 |
+|---|---|
+| 没有监听，连接失败 | 检查 Node 与 server.log，再看下方启动步骤 |
+| 有监听但服务身份不符 | 在任务管理器按 PID 确认归属，暂缓安装。不要结束未知进程 |
+| 服务正常，浏览器能显示 | 核对 Lively 目标屏与项目入口，关闭预览后再看心跳 |
+| 页面正常但用量缺失 | 确认源应用有新活动，核对[自定义路径](#data-paths)与账本插件 |
 
 ### ① 壁纸黑屏 / 显示「等待 dsh-hud 服务」
 
-九成是后台服务没起来。
+确认端口没有冲突后，可尝试恢复并打开预览。
 
 ```
 双击：dsh-hud\recover-wallpaper.cmd
@@ -140,6 +163,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File dsh-hud\verify-after-reboot.
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File dsh-hud\stack.ps1
 ```
+
+<a id="tablet"></a>
 
 ### ③ 可选功能 · spacedesk 平板重连
 
@@ -162,11 +187,11 @@ powershell -NoProfile -ExecutionPolicy Bypass -File dsh-hud\fix-wallpaper-screen
 | 壁纸黑屏 / 「等待 dsh-hud 服务」 | 数据服务没起来 | 双击 `recover-wallpaper.cmd`；看 `server.log` |
 | 退出 DSH 后壁纸消失 | 曾从 DSH 命令里启动常驻进程 | 用开机自启重启，或跑 `stack.ps1` |
 | 壁纸跑到别的显示器 | Lively 屏幕编号变了 | 在 Lively 手动选屏，检查上方重连条件 |
-| 画面卡顿 | 后台资源紧张 | 调 `bridge.js` 的 `devicePixelRatio` / `LOAD` / `quality`（见下） |
+| 画面卡顿 | 绘制或接收端延迟 | 比较本地预览、心跳与平板画面 |
 | 中文显示成方块 | 缺字体 | 装 MiSans，或改 `bridge.js` 字体栈 |
 | 没有声音 | 正常：壁纸自带 BGM 已硬静音 | 播放器面板控制的是系统音乐软件 |
 | 重启后全没了 | 项目目录被移动/删除 | 核对旧启动项后重新安装 |
-| 卡片没有标题 | Node 版本低于 22（`node:sqlite` 不可用） | 升级到 Node 24 LTS |
+| 卡片没有标题 | 会话未写入或目录不匹配 | 触发一次新会话并检查路径与 Node 版本 |
 
 ---
 
@@ -187,16 +212,11 @@ powershell -NoProfile -ExecutionPolicy Bypass -File dsh-hud\install-codex-hooks.
 
 ### 画面卡顿
 
-打开 `dsh-hud\bridge.js`，调这几个值（越小越省）：
-
-| 参数 | 默认 | 可改为 | 说明 |
-|---|---|---|---|
-| `devicePixelRatio` | `0.95` | `0.8` / `0.7` | 渲染分辨率倍率（约在文件后半段，搜 `Object.defineProperty(window, 'devicePixelRatio'`） |
-| `LOAD` | `0.45` | `0.3` | 壁纸模式的整体负载（搜 `const LOAD`） |
-| `quality` 上限 | `0.6` | `0.45` | 壁纸模式的细节上限（搜 `quality = Math.min`） |
-| 帧节奏 | `32 + 40·(1-AC)^1.6` ms | 把 `40` 调大 | 空闲降频、活跃升频（搜 `Math.pow(1 - AC`） |
+先关闭重复预览页面，固定分辨率和缩放。记录空闲和活跃时的 canvasFps、cardFps 与 sampleAt。只在平板上卡顿时，同时比较本地预览和接收端，检查网络与 spacedesk 设置。建议保留原始画质，详见[性能对照](docs/PERFORMANCE.md)。
 
 ---
+
+<a id="uninstall"></a>
 
 ## 停用与卸载
 
@@ -213,7 +233,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File dsh-hud\stack.ps1 -Uninstall
 
 ## 依赖清单（完整版）
 
-### 必需
+### 运行环境（浏览器预览可跳过 Lively 与 WebView2）
 
 | 依赖 | 用途 | 安装方式 | 是否自带 |
 |---|---|---|---|
@@ -255,7 +275,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File dsh-hud\stack.ps1 -Uninstall
 - ChatGPT 窗口的 UI Automation 文本 —— 判断运行状态、读取当前对话标题
 - `%LOCALAPPDATA%\Lively Wallpaper\WallpaperLayout.json` —— 判断壁纸挂在哪块屏
 
-面板与截图上的绝对路径**只显示最后两段**。不读取任何登录凭据、cookie 或密码。
+公开截图和诊断结果前请检查路径、会话标题、余额和媒体信息。
 
 ---
 
@@ -283,7 +303,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File dsh-hud\stack.ps1 -Uninstall
   **PolyForm Noncommercial 1.0.0** —— 仅限个人非商业使用，**严禁商用**。
   原仓库：<https://github.com/Ryder191/haloflux>
 - **本项目脚本**（`dsh-hud/`）：**MIT**（见 `LICENSE-MIT`）。
-- **壁纸宿主** Lively Wallpaper：**GPL-3.0**，本项目只调用其 CLI，不修改也不分发其源码。
+- **壁纸宿主** Lively Wallpaper：**GPL-3.0**，本项目通过宿主与本地接口交互，不修改也不分发其源码。
 - 完整条款见 [NOTICE.md](NOTICE.md)、[LICENSE](LICENSE)、[LICENSE-MIT](LICENSE-MIT)。
 
 ---

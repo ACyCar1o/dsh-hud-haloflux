@@ -1,122 +1,46 @@
-# DSH × HALOFLUX — Live Session-Driven Desktop Wallpaper
+![RESONANCE · DSH × HALOFLUX](docs/screenshots/cover-1312.png)
 
-[中文](README.md) | **English**
+[![Release](https://img.shields.io/github/v/release/ACyCar1o/dsh-hud-haloflux)](https://github.com/ACyCar1o/dsh-hud-haloflux/releases/latest) [![Windows CI](https://github.com/ACyCar1o/dsh-hud-haloflux/actions/workflows/ci.yml/badge.svg)](https://github.com/ACyCar1o/dsh-hud-haloflux/actions/workflows/ci.yml) ![Node](https://img.shields.io/badge/Node.js-24_LTS-339933) [![License](https://img.shields.io/badge/PolyForm_NC_%2B_MIT-licenses-64748b)](NOTICE.md)
 
-![Version](https://img.shields.io/github/v/tag/ACyCar1o/dsh-hud-haloflux?label=version&color=blue)
-![Node](https://img.shields.io/badge/node-24%20LTS-339933)
-![License](https://img.shields.io/badge/license-PolyForm%20NC%20%2B%20MIT-lightgrey)
-![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11-0078D4)
+# Resonance · A live wallpaper for AI sessions
 
-[Download v1.31.2](https://github.com/ACyCar1o/dsh-hud-haloflux/releases/download/v1.31.2/DSH-HUD-portable.zip) · [Installation](INSTALL.md) · [Changes](CHANGELOG.md)
+[中文](README.md) · **English**　｜　[Download for Windows](https://github.com/ACyCar1o/dsh-hud-haloflux/releases/latest/download/DSH-HUD-portable.zip) · [Setup guide](INSTALL.md) · [Changelog](CHANGELOG.md)
 
-**共振 RESONANCE** puts DeepSeek Harness and Codex on one desktop. Read the blue numbers on the left for DeepSeek and the green numbers on the right for Codex. Compare tokens, input, output, cache hits and tool calls without switching windows.
+Watch the ring accelerate as DeepSeek Harness calls tools and slow down as work settles. Follow DeepSeek in blue and Codex in green, with session titles and token counts side by side.
 
-The HALOFLUX ring responds to session activity. The lower panels show recent tools, the DeepSeek ledger and Codex quota when available. Session titles can appear on screen. The screenshots and silent GIF below use simulated sessions and usage data.
+![Two simulated sessions on the v1.31.2 wallpaper](docs/screenshots/demo-1312.gif)
 
-> ⚠️ HALOFLUX is licensed under **PolyForm Noncommercial** — **personal, non-commercial use only**.
-> Details in [NOTICE.md](NOTICE.md). The on-screen credit is hidden by default; set `SHOW_CREDIT = true` in `bridge.js` to show it again.
+[Full HD desktop](docs/screenshots/overview-1312.png) · [Ring detail](docs/screenshots/ring-1312.png) · [Media controls](docs/screenshots/player-1312.png)
 
-![Live demo](docs/screenshots/demo-131.gif)
+> Captured in v1.31.2 with synthetic data and no audio. Original visual by [Ryder191](https://github.com/Ryder191/haloflux). Noncommercial use only. See [NOTICE](NOTICE.md).
 
-**New in v1.31.2** · Fewer redundant UI updates, isolated display recovery and [custom data folders](INSTALL.md#data-paths).
+## Reading the display
 
-[Full resolution preview](docs/screenshots/overview-131.png)
+![Recent calls, session activity, tool distribution and usage panels](docs/screenshots/panels-1312.png)
 
-**Tablet reconnect** · In Lively’s per-screen mode, one non-primary spacedesk display can recover an empty wallpaper slot. Other screens and existing wallpapers are left alone. Requires PowerShell 7, compatible Lively desktop IPC and the configured library folder. See [setup](INSTALL.md).
-
-## Features
-
-- **Driven by real data** — event rate → ring speed; every tool call → a real beam burst; errors → denser flashes
-- **Idle standby** — after ~4 s without events the timeline drops to 10% speed instead of spinning forever
-- **Usage & cost** — today's tokens, spend, balance, cache hit rate, peak/off-peak countdown (from the `dsh-cost-meter` ledger)
-- **Local music** — read and control the system media session; the player panel is collapsible
-- **Chinese UI** — MiSans for Chinese, JetBrains Mono for Latin/digits
-- **Wallpaper-ready** — Lively / Wallpaper Engine project with auto-reconnect when the service restarts
-
-![Panels](docs/screenshots/panels-131.png)
-
-*Compare sessions, tool activity and quotas. Missing values appear as a dash.*
-
-![Ring data band](docs/screenshots/ring-131.png)
-
-*Ring detail with sample activity.*
-
-![Local player](docs/screenshots/player-131.png)
-
-*Local player: reads the Windows media session (QQ Music / Spotify, ...), with prev / play-pause / next.*
-
-
-## Typography
-
-One stack everywhere: **JetBrains Mono (digits/Latin) → MiSans → HarmonyOS Sans SC → Microsoft YaHei**.
-
-| Tier | Usage | Size | Weight | Color |
-|---|---|---|---|---|
-| Display | current-task verb, progress headline | 16px | 800 | `#ffffff` |
-| Panel title | panel headers | 10px (mini 8.5px) | 800 | `#e8eaee` / `#9aa0aa` |
-| Body | list rows, descriptions | 9.5px | 400 | `#b9bec7` |
-| Emphasis | verbs, key values | 9.5px | 700 | `#ffffff` |
-| Muted | timestamps, units, hints | 9.5px | 400 | `#8d939c` |
-| Chart labels | tool distribution, ring cards | 9.5px | 700 | `#e8eaee` |
-| Numerals | event rate, counters | 9.5–11px mono | 700 | `#ffffff` |
-| Ring | data cards on the band (band-limited) | 9px / 6px | 800 / 500 | white 100% / 90% |
-
-Rule: one size and weight per tier; verbs and values always bold+white; secondary info always muted.
-
-All text (chart labels, counters, event-rate value) is rendered as **DOM**; canvas only draws the bars/heat graphics, so fonts can never drift between the panels and the charts.
-
-> Current version: see [`VERSION`](VERSION) · see [CHANGELOG.md](CHANGELOG.md) for what each release fixes
+- **Follow a task.** Read the active card and recent tool calls. Motion indicates activity. Check the source app for the final result.
+- **Compare usage.** The lower panels separate DeepSeek billing from Codex limits. Missing fees stay unavailable.
+- **Use a second screen.** Select a monitor in Lively. Optional spacedesk recovery requires one unambiguous, empty secondary display in per-screen mode. Occupied screens are left alone.
+- **Control playback.** Expand the media panel for Windows controls. Collapsing it stops media polling.
 
 ## Quick start
 
-v1.31.2 requires Node with native Zstd support. Enable startup in Lively itself if desired. The HUD no longer restarts the entire wallpaper host. The /stats endpoint reports Canvas draws and card updates separately. Neither measures tablet delivery.
+1. Install [Node.js 24 LTS](https://nodejs.org/) on Windows 10 or 11. Extract the portable archive to a permanent folder. No npm install is required.
+2. Open a standalone PowerShell window in the folder containing both `dsh-hud` and `haloflux`. This starts the service and registers it at user sign-in.
 
 ```powershell
-# 1. Node.js 24 LTS (the only runtime dependency; the server has zero npm packages)
-winget install OpenJS.NodeJS.LTS
-
-# 2. Unpack this project and run the installer (writes autostart + starts the server)
-powershell -NoProfile -ExecutionPolicy Bypass -File dsh-hud\install.ps1
-
-# 3. Install Lively Wallpaper
-winget install --id rocksdanister.LivelyWallpaper
-
-# 4. Lively -> Add wallpaper -> URL -> http://127.0.0.1:7788/wall
+powershell -NoProfile -ExecutionPolicy Bypass -File .\dsh-hud\install.ps1
 ```
 
-Full prerequisites and troubleshooting: [INSTALL.md](INSTALL.md).
+3. Open the [local preview](http://127.0.0.1:7788/wall). For a desktop wallpaper, import `dsh-hud/wall-proj` into [Lively](https://github.com/rocksdanister/lively) and pick a monitor. Optional tablet recovery also requires PowerShell 7 and a compatible desktop build of Lively.
 
-## Layout
-
-| Path | Purpose |
-|---|---|
-| `dsh-hud/server.mjs` | Data service: incremental session decoding, SSE, media/external-AI/usage proxies |
-| `dsh-hud/bridge.js` | Bridge injected into HALOFLUX: live linking, panels, localization, wallpaper mode |
-| `dsh-hud/fix-wallpaper-screen.ps1` | Starts the spacedesk-only check via tablet-lively.ps1 |
-| `dsh-hud/media.ps1` | System media session (prev/play/next) |
-| `dsh-hud/external.ps1` | ChatGPT desktop state via UI Automation |
-| `dsh-hud/wall-proj/` | Lively / Wallpaper Engine wallpaper project |
-| `dsh-hud/install.ps1` | One-shot installer (autostart + start) |
-| `haloflux/` | Original HALOFLUX visuals (untouched; the bridge is injected at runtime) |
-
-## Architecture
-
-```
-~/.dsh/sessions/<workspace>/session-*.jsonl.zstd
-        │ decoded incrementally every 500 ms (multi-frame zstd)
-        ▼
-dsh-hud/server.mjs  (127.0.0.1:7788)
-        │ SSE /stream · JSON /state /usage /media /external
-        ▼
-haloflux/lab.html + runtime-injected bridge.js
-        │ setParam() / onBeat() drive internal params
-        ▼
-Lively Wallpaper (WebView2) → desktop wallpaper
-```
+If the preview fails, check [service status](http://127.0.0.1:7788/stats) for `service: dsh-hud` and a matching version. Check [custom data roots](INSTALL.md#data-paths) if sessions are missing. The service binds to loopback. External fonts may load. Hide private titles, balances and media information before sharing.
 
 ## Performance
 
-Compare /stats canvasFps and cardFps at the same resolution and workload. These measure local rendering, not network delivery.
+v1.31.2 includes incremental panel updates and on-demand media queries. In an earlier four-run comparison of v1.31.0 and v1.31.1, mean process-group CPU fell from **2.19% to 0.71%**. See [measurements and limitations](docs/PERFORMANCE.md) for GPU and memory figures.
+
+[Architecture](docs/ARCHITECTURE.md) · [Diagnostics](INSTALL.md#diagnosis) · [Roadmap](ROADMAP.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
 
 ## Author & credits
 
