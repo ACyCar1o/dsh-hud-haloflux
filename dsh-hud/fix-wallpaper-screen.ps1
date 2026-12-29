@@ -66,7 +66,7 @@ if (-not (Test-Path (Join-Path $Library 'LivelyInfo.json'))) { Log "找不到壁
 $layoutPath = Join-Path $env:LOCALAPPDATA 'Lively Wallpaper\WallpaperLayout.json'
 function Read-Layout {
   try {
-    $j = Get-Content $layoutPath -Raw -ErrorAction Stop | ConvertFrom-Json
+    $j = Get-Content $layoutPath -Encoding UTF8 -Raw -ErrorAction Stop | ConvertFrom-Json
     if (-not $j) { return @() }
     return @($j)
   } catch { return @() }
@@ -79,6 +79,7 @@ foreach ($d in [DshDisp]::All()) { $adapters[$d[0]] = $d[1] }
 function Get-Screens {
   Read-Layout | ForEach-Object {
     [pscustomobject]@{
+      Project = [string]$_.LivelyInfoPath
       Index   = [int]$_.LivelyScreen.Index
       Device  = [string]$_.LivelyScreen.DeviceName
       Adapter = [string]$adapters[$_.LivelyScreen.DeviceName]
@@ -87,54 +88,47 @@ function Get-Screens {
   }
 }
 
-# ---- 选目标 ----
-$screens = @(Get-Screens)
-$target = $null
-
-if ($Prefer -eq 'spacedesk') {
-  $target = $screens | Where-Object { $_.Adapter -match 'spacedesk' } | Select-Object -First 1
-}
-if (-not $target) { $target = $screens | Where-Object { $_.Primary } | Select-Object -First 1 }
-
-# 目标屏还没被 Lively 记录过：探测它的编号
-if (-not $target) {
-  $want = if ($Prefer -eq 'spacedesk') {
-    @([DshDisp]::All() | Where-Object { $_[1] -match 'spacedesk' } | Select-Object -First 1)[0]
-  } else { [System.Windows.Forms.Screen]::PrimaryScreen.DeviceName }
-  if (-not $want) { Log '找不到目标屏（既无 spacedesk 也无主屏）'; exit 0 }
-  Log "目标设备 $want 尚未被 Lively 记录，开始探测编号"
-  & $exe closewp --monitor -1 2>&1 | Out-Null
-  Start-Sleep -Seconds 1
-  $found = $false
-  for ($i = 1; $i -le 8; $i++) {
-    & $exe setwp --file $Library --monitor $i 2>&1 | Out-Null
-    $hit = $null
-    for ($t = 0; $t -lt 10 -and -not $hit; $t++) {
+# 按设备名确认实际接收屏幕，不用数组与字符串比较。
+$guard = New-Object System.Threading.Mutex($false,'Local\DSH_HUD_ScreenMap')
+if (-not $guard.WaitOne(0)) { return }
+try {
+  $primary = [System.Windows.Forms.Screen]::PrimaryScreen.DeviceName
+  $want = $primary
+  if ($Prefer -eq 'spacedesk') {
+    foreach ($dev in $adapters.Keys) {
+      if ($adapters[$dev] -match 'spacedesk') { $want = [string]$dev; break }
+    }
+  }
+  $screens = @(Get-Screens)
+  $target = $screens | Where-Object Device -eq $want | Select-Object -First 1
+  $tries = @()
+  if ($target) { $tries += $target.Index }
+  $tries += 1..([Math]::Max(1,$adapters.Count))
+  $tries += $screens.Index
+  $ok = $false
+  foreach ($i in ($tries | Select-Object -Unique)) {
+    if ($i -lt 1) { continue }
+    $s = Get-Screens | Where-Object Index -eq $i | Select-Object -First 1
+    if ($s -and $s.Device -ne $want) { continue }
+    if (!$s -or $s.Project -ne $Library) {
+      & $exe setwp --file $Library --monitor $i 2>&1 | Out-Null
+    }
+    for ($k=0;$k -lt 16;$k++) {
+      $s = Get-Screens | Where-Object { $_.Index -eq $i -and $_.Project -eq $Library } | Select-Object -First 1
+      if ($s) { break }
       Start-Sleep -Milliseconds 500
-      $hit = @(Get-Screens) | Where-Object { $_.Device -eq $want -and $_.Index -eq $i }
     }
-    if ($hit) {
-      Log "探测到 $want = Lively monitor $i"
-      $target = $hit
-      $found = $true
-      break
+    if ($s -and $s.Device -eq $want) { $ok=$true; break }
+  }
+  $all = @(Get-Screens | Where-Object Project -eq $Library)
+  if (!$ok) {
+    $s = $all | Where-Object Device -eq $primary | Select-Object -First 1
+    if (!$s) { Log '目标屏未确认，保留已有壁纸'; return }
+  }
+  Log ("目标屏 = {0} (Lively monitor {1}, adapter={2})" -f $s.Device,$s.Index,$s.Adapter)
+  foreach ($other in $all) {
+    if ($other.Index -ne $s.Index -and $other.Device -ne $s.Device) {
+      & $exe closewp --monitor $other.Index 2>&1 | Out-Null
     }
-    & $exe closewp --monitor $i 2>&1 | Out-Null
   }
-  if (-not $found) {
-    Log '探测失败，回退主屏'
-    $target = @(Get-Screens) | Where-Object { $_.Primary } | Select-Object -First 1
-  }
-}
-
-if (-not $target) { Log '未找到可用的目标屏'; exit 0 }
-
-Log ("目标屏 = {0} (Lively monitor {1}, adapter={2})" -f $target.Device, $target.Index, $target.Adapter)
-
-# ---- 应用：只在目标屏设置，其它屏清掉 ----
-& $exe setwp --file $Library --monitor $target.Index 2>&1 | Out-Null
-Start-Sleep -Seconds 1
-foreach ($s in @(Get-Screens)) {
-  if ($s.Index -ne $target.Index) { & $exe closewp --monitor $s.Index 2>&1 | Out-Null }
-}
-Log '壁纸屏幕已更新'
+} finally { $guard.ReleaseMutex(); $guard.Dispose() }

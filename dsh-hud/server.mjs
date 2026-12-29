@@ -1,3 +1,4 @@
+import {codexStats} from './codex-stats.mjs';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { readdirSync, statSync, readFileSync } from 'node:fs';
@@ -106,6 +107,12 @@ function summarizeArgs(name, args) {
 
 function onEvent(s, ev) {
   const t = ev.type, d = ev.data || {}, time = ev.time || Date.now();
+  if(time>=new Date().setHours(0,0,0,0)){
+    const start=new Date(time).setHours(0,0,0,0);
+    if(s.daily?.start!==start)s.daily={start,tools:[],turns:0};
+    if(t==='tool/call')s.daily.tools.push({time,name:d.name||'tool'});
+    if(t==='turn/start')s.daily.turns++;
+  }
   s.events++; s.lastType = t; s.lastTime = time;
   s.rateTimes.push(time);
   const cwd = ev.cwd || d.cwd;
@@ -282,65 +289,14 @@ function cleanThreadTitle(raw) {
   return s.slice(0, 60);
 }
 
-async function refreshLatestThread() {
-  try {
-    // 1) 最新 rollout -> 当前会话 id（文件名第一个 UUID）
-    const root = join(homedir(), '.codex', 'sessions');
-    let newest = null;
-    const walk = (dir, depth) => {
-      if (depth > 3) return;
-      let ents = [];
-      try { ents = readdirSync(dir, { withFileTypes: true }); } catch (e) { return; }
-      for (const e of ents) {
-        const full = join(dir, e.name);
-        try {
-          if (e.isDirectory()) walk(full, depth + 1);
-          else if (e.name.startsWith('rollout-') && e.name.endsWith('.jsonl')) {
-            const st = statSync(full);
-            if (!newest || st.mtimeMs > newest.mtimeMs) newest = { path: full, mtimeMs: st.mtimeMs };
-          }
-        } catch (e2) {}
-      }
-    };
-    walk(root, 0);
-    if (!newest) return;
-    const idMatch = newest.path.match(/rollout-[\dT-]+-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})_/i);
-    const sid = idMatch ? idMatch[1] : '';
-
-    // 2) 标题：session_index 优先（名字干净），否则 state_5.threads.title（清洗）
-    let title = '';
-    try {
-      const idxRaw = readFileSync(join(homedir(), '.codex', 'session_index.jsonl'), 'utf8');
-      for (const ln of idxRaw.split('\n')) {
-        if (!ln.includes(sid) || !sid) continue;
-        try {
-          const o = JSON.parse(ln);
-          if (o && o.thread_name) title = String(o.thread_name);
-        } catch (e) {}
-      }
-    } catch (e) {}
-    if (!title) {
-      try {
-        const { DatabaseSync } = await import('node:sqlite');
-        const db = new DatabaseSync(join(homedir(), '.codex', 'state_5.sqlite'), { readOnly: true });
-        try {
-          const row = sid ? db.prepare('select title from threads where id = ?').get(sid) : null;
-          if (row && row.title) title = cleanThreadTitle(row.title);
-        } finally { try { db.close(); } catch (e) {} }
-      } catch (e) {}
-    }
-    if (!title) title = cleanThreadTitle('');
-
-    // 3) 模型：rollout 头部里的 thread_settings
-    let model = '';
-    try {
-      const buf = readFileSync(newest.path).subarray(0, 65536).toString('utf8');
-      const mm = buf.match(/"model"\s*:\s*"([^"]+)"/);
-      if (mm) model = mm[1];
-    } catch (e) {}
-
-    latestThread = { title: title || '', model, id: sid, at: Date.now() };
-  } catch (e) {}
+async function refreshLatestThread(){
+ try{
+  const r=(await codexStats()).sessions[0];
+  latestThread=r?{id:r.id,title:cleanThreadTitle(r.title),model:r.model,at:r.at}:null;
+ }catch{}
+}
+function dashboardAgents(){
+ return collectAgents().map(a=>a.id==='codex'&&latestThread?{...a,model:latestThread.model,title:latestThread.title}:a);
 }
 try { refreshLatestThread(); } catch (e) {}
 setInterval(() => { refreshLatestThread(); }, 4000);
@@ -410,7 +366,7 @@ function buildUsage() {
     const week = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
     const label = nextAt ? `${week[nextAt.getDay()]} ${String(nextAt.getHours()).padStart(2, '0')}:${String(nextAt.getMinutes()).padStart(2, '0')}` : '';
     return {
-      today: { tokens: tok(day), costCny: day.costCny || 0, hit: hitOf(day), calls: day.calls || 0, date: today },
+      today: { input:(day.input||0)+(day.cacheRead||0)+(day.cacheWrite||0),output:day.output||0,cached:day.cacheRead||0,tokens: tok(day), costCny: day.costCny || 0, hit: hitOf(day), calls: day.calls || 0, date: today },
       sessions,
       balance: (() => {
       const ref = d.balanceRef;
@@ -446,6 +402,28 @@ const server = createServer(async (req, res) => {
   const url = new URL(req.url, `http://${HOST}:${PORT}`);
   const p = decodeURIComponent(url.pathname);
 
+  if(p==='/shared-stats'){
+    res.removeHeader('Access-Control-Allow-Origin');
+    if(req.headers.host!==HOST+':'+PORT||req.headers['sec-fetch-site']==='cross-site'){res.writeHead(403);return res.end()}
+    const start=new Date().setHours(0,0,0,0);
+    const rows=[],tools=[],counts=new Map();
+    for(const s of sessions.values()){
+      if(s.daily?.start!==start)continue;
+      const d=s.daily;
+      if(!d.turns&&!d.tools.length)continue;
+      rows.push({id:s.key,title:cleanThreadTitle(s.title||s.ws),at:s.lastTime,model:s.model,turns:d.turns,tools:d.tools.length,state:summarize(s).status});
+      for(const a of d.tools){tools.push(a);counts.set(a.name,(counts.get(a.name)||0)+1)}
+    }
+    const ds={sessions:rows,counts:Object.fromEntries(counts),recent:tools.sort((a,b)=>b.time-a.time).slice(0,10),minute:tools.filter(a=>a.time>Date.now()-60000).map(a=>a.time),tools:tools.length};
+    let cx=null;
+    try{cx=await codexStats()}catch{}
+    return sendJson(res,{ds,cx,at:Date.now()});
+  }
+  if(p==='/codex-stats'){
+    res.removeHeader('Access-Control-Allow-Origin');
+    if(req.headers.host!==HOST+':'+PORT||req.headers['sec-fetch-site']==='cross-site'){res.writeHead(403);return res.end()}
+    try{return sendJson(res,await codexStats())}catch{res.writeHead(503);return res.end()}
+  }
   if (p === '/stats') {
     const u = process.cpuUsage();
     return sendJson(res, {
@@ -522,7 +500,7 @@ const server = createServer(async (req, res) => {
     const st2 = aggregate();
     st2.hook = lastHook; st2.hookLog = hookLog; st2.hookBusyUntil = hookBusyUntil;
     st2.codexThread = latestThread;
-    try { st2.agents = collectAgents(); } catch (e) { st2.agents = []; }
+    try { st2.agents = dashboardAgents(); } catch (e) { st2.agents = []; }
     const b = Buffer.from(JSON.stringify(st2));
     res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'content-length': b.length });
     return res.end(b);
@@ -540,7 +518,7 @@ const server = createServer(async (req, res) => {
   }
   if (p === '/' || p === '/index.html' || p === '/live' || p === '/live.html' || p === '/wall' || p === '/wall.html') {
     const base = await readFile(join(STATIC_DIR, 'lab.html'), 'utf8');
-    const bridge = await readFile(join(ROOT, 'dsh-hud', 'bridge.js'), 'utf8');
+    const bridge = (await readFile(join(ROOT, 'dsh-hud', 'bridge.js'), 'utf8'));
     const html = base.replace('</body>', `<script>${bridge}</script>\n</body>`);
     const b = Buffer.from(html);
     res.writeHead(200, { 'content-type': MIME['.html'], 'cache-control': 'no-store', 'content-length': b.length });
@@ -566,7 +544,7 @@ function tick() {
   for (const entry of files) {
     try {
       const st = statSync(entry.file);
-      if (now - st.mtimeMs > ACTIVE_WINDOW) {
+      if (now - st.mtimeMs > ACTIVE_WINDOW && st.mtimeMs < new Date(now).setHours(0,0,0,0)) {
         // stale: only keep if already loaded (stop decoding)
         if (!sessions.has(entry.key)) continue;
         const s = sessions.get(entry.key);
@@ -579,7 +557,7 @@ function tick() {
   payload.hook = lastHook; payload.hookLog = hookLog; payload.hookBusyUntil = hookBusyUntil;
   payload.codexThread = latestThread;
   try {
-    payload.agents = collectAgents();
+    payload.agents = dashboardAgents();
     // 任意外部 agent 活跃 → 光环也加速（不只看窗口探针）
     if ((payload.agents || []).some(a => a && a.active)) externalBusyUntil = Math.max(externalBusyUntil, Date.now() + 6000);
 

@@ -9,7 +9,7 @@
   /* ---------- 1. stop the demo's fake content timers ---------- */
   for (let i = 1; i < 20000; i++) clearInterval(i);
 
-  const HF_VER = '2026-11-13-1540';
+  const HF_VER = 'resonance-20261227';
   const $ = (id) => document.getElementById(id);
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const esc = (s) => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -32,14 +32,15 @@ const fmt = (n) => (n ?? 0).toLocaleString();
   const short = (s, n = 26) => (String(s || '').length > n ? String(s).slice(0, n - 1) + '...' : String(s || ''));
 
   /* ---------- 2. relabel ---------- */
-  ['今日 TOKENS', '今日花费', '余额', '缓存命中', '峰谷剩余'].forEach((v, i) => {
+  ['DS 今日 TOKENS', '今日花费', '余额', '缓存命中', '峰谷剩余'].forEach((v, i) => {
     const el = document.querySelectorAll('.kpi .k')[i]; if (el) el.textContent = v;
   });
   // ---- replace the demo branding with personal labels (license credit moved to the footer line) ----
   const brandH = document.querySelector('.brand h1');
-  if (brandH) brandH.textContent = 'DEEPSEEK HARNESS';
+  document.title='共振 RESONANCE';
+  if (brandH) brandH.textContent = '共振 RESONANCE';
   const brandP = document.querySelector('.brand p');
-  if (brandP) brandP.textContent = '大肥鱼 · 实时会话可视化';
+  if (brandP) brandP.textContent = '左 DS · 右 Codex';
   // 署名/许可：仓库的 README.md / NOTICE.md / LICENSE 已完整保留；
   // 壁纸上默认不显示（个人本地使用），需要时把 SHOW_CREDIT 改成 true。
   const SHOW_CREDIT = false;
@@ -122,7 +123,7 @@ let HF_AGENT_ACTIVE_LAST = false;
 function ingest(st) {
     if (!st) return;
     const at = st.at || Date.now();
-    H.samples.push({ t: at, v: st.rate || 0 });
+    H.samples.push({ t: at, v: jointRate() });
     while (H.samples.length && H.samples[0].t < at - WINDOW) H.samples.shift();
 
     for (const s of st.sessions || []) {
@@ -152,7 +153,7 @@ function ingest(st) {
     for (let i = 0; i <= 6; i++) { const px = Math.round(i * w / 6) + .5; x.beginPath(); x.moveTo(px, 0); x.lineTo(px, h); x.stroke(); }
     const pts = H.samples.filter(p => p.t >= t0() && p.t <= (H.axis || Infinity));
     x.font = `800 8px ${F}`; x.textBaseline = 'top'; x.fillStyle = '#9a9ea7';
-    if (!pts.length) { x.fillText('standby / 0 evt/min', 4, 4); return; }
+    if (!pts.length) { x.fillText('standby / 0 次 / 分', 4, 4); return; }
     const mx = Math.max(10, ...pts.map(p => p.v));
     const bw = Math.max(1, (w / (WINDOW / 500)) * 0.7);
     pts.forEach(p => {
@@ -334,7 +335,7 @@ function ingest(st) {
       const u = window.__USAGE;
       let num = '—', lab = 'TOKENS';
       if (u && u.today) { num = u.today.tokens >= 1e6 ? (u.today.tokens / 1e6).toFixed(0) + 'M' : fmtTok(u.today.tokens); }
-      x.font = `800 9px ${FONT}`; x.fillStyle = rgba(tint, 1); x.fillText(num, 1, 1);
+      x.font = `800 9px ${FONT}`; x.fillStyle = rgba(tint, 1); if(fresh()?.cx?.total?.samples && u?.today){num=jn(u.today.tokens+fresh().cx.total.tokens);lab='ALL TOKENS'} x.fillText(num, 1, 1);
       if (ch > 22) { x.font = `500 5.5px ${FONT}`; x.fillStyle = rgba(tint, .85); x.fillText(lab, 1, 12); }
     } else {
       // A: action card, wider band + bigger type
@@ -397,20 +398,20 @@ function ingest(st) {
     wrap.id = 'hf-bottom';
     wrap.innerHTML = [
       '<section class="panels" id="hf-main">',
-      '<div class="p"><h3>现在任务</h3><div class="hf-now" id="hfNowIcon">○</div>',
+      '<div class="p"><h3>当前任务</h3><div class="hf-now" id="hfNowIcon">○</div>',
       '<div class="hf-nowtxt" id="hfNowVerb">空闲</div><div class="cap" id="hfNowWhat">等你安排任务</div>',
       '<div class="cap" id="hfNowDur"></div><div class="cap" id="hfSys"></div></div>',
-      '<div class="p"><h3>工具调用</h3><div class="feed" id="hfActs"></div></div>',
-      '<div class="p"><h3>事件速率</h3><div class="rate-head"><b id="mRateVal">0</b><span>evt/min</span></div><canvas id="mRate"></canvas></div>',
-      '<div class="p"><h3>工具分布</h3><div class="feed" id="mMix"></div></div>',
+      '<div class="p"><h3>最近调用</h3><div class="feed" id="hfActs"></div></div>',
+      '<div class="p"><h3>调用速率</h3><div class="rate-head"><b id="mRateVal">0</b><span>次 / 分</span></div><canvas id="mRate"></canvas></div>',
+      '<div class="p"><h3>今日工具分布</h3><div class="feed" id="mMix"></div></div>',
       '</section>',
       '<section class="panels hf-mini" id="hf-mini">',
-      '<div class="p"><h3>进度</h3><div class="hf-big" id="hfProg">第 0 轮</div>',
+      '<div class="p"><h3>今日进度</h3><div class="hf-big" id="hfProg">第 0 轮</div>',
       '<div class="cap" id="hfProgSub">—</div><div class="cap" id="hfProgSub2">—</div></div>',
-      '<div class="p"><h3>用量 · 费用</h3><div class="hf-use" id="hfUse"></div></div>',
+      '<div class="p"><h3>DeepSeek · 账本</h3><div class="hf-use" id="hfUse"></div></div>',
       '<div class="p"><h3>会话工作台</h3><div class="feed" id="hfWork"></div></div>',
-      '<div class="p"><h3>今日之最</h3><div class="hf-use" id="hfFun"></div></div>',
-      '<div class="p"><h3>其他 AI</h3><div class="feed" id="hfAgents"></div></div>',
+      '<div class="p"><h3>Codex · 额度</h3><div class="hf-use" id="hfFun"></div></div>',
+      '<div class="p"><h3>缓存与费用</h3><div class="feed" id="hfAgents"></div></div>',
       '</section>'
     ].join('');
     sec.replaceWith(wrap);
@@ -515,109 +516,10 @@ function ingest(st) {
     if (!PANELS_READY) buildPanels();
     const tot = st.totals || {}, sess = st.sessions || [], top = sess[0] || {};
 
-    // 现在在做什么
-    let icon = '○', verb = '空闲', what = '等你安排任务';
-    const pend = top.currentTool;
-    if (pend) { icon = '▶'; verb = humanVerb(pend.name); what = humanObj(pend.name, pend.args) || '执行中…'; }
-    else if (top.status === 'thinking') { icon = '◐'; verb = '思考中'; what = top.title ? '话题：' + top.title : '整理下一步'; }
-    else if (top.status === 'tool' || (tot.activeTools || 0) > 0) { icon = '▶'; verb = '执行中'; what = '工具运行中'; }
-    if ($('hfNowIcon')) $('hfNowIcon').textContent = icon;
-    if ($('hfNowVerb')) $('hfNowVerb').textContent = verb;
-    if ($('hfNowWhat')) $('hfNowWhat').textContent = what;
-    if ($('hfNowDur')) $('hfNowDur').textContent = pend && pend.t0 ? ('已经跑了 ' + Math.max(1, Math.round((Date.now() - pend.t0) / 1000)) + ' 秒') : '';
-
-    // 现在任务：如果 DSH 没在干活，就把当前最活跃的外部 AI 顶上来
-    try {
-      const nowAgents = (st.agents || []).filter(a => a.active && a.state && a.state !== '空闲' && a.state !== '未运行' && a.state !== '未安装');
-      const dshBusy = !!pend;
-      if (!dshBusy && nowAgents.length) {
-        const a = nowAgents[0];
-        if ($('hfNowIcon')) $('hfNowIcon').textContent = '◆';
-        if ($('hfNowVerb')) $('hfNowVerb').textContent = a.state;
-        if ($('hfNowWhat')) $('hfNowWhat').textContent = maskText(a.detail || a.name);
-        if ($('hfNowDur')) $('hfNowDur').textContent = '来自 ' + a.name;
-      } else if (!dshBusy && window.__EXT && window.__EXT.busy) {
-        const g = (window.__EXT.apps || [])[0] || {};
-        if ($('hfNowIcon')) $('hfNowIcon').textContent = '◆';
-        if ($('hfNowVerb')) $('hfNowVerb').textContent = g.state === '执行中' ? '执行中' : '思考中';
-        if ($('hfNowWhat')) $('hfNowWhat').textContent = maskText(g.snippet || 'ChatGPT');
-        if ($('hfNowDur')) $('hfNowDur').textContent = '来自 ChatGPT';
-      }
-    } catch (e) {}
-
-    // 进度
-    if ($('hfProg')) $('hfProg').textContent = '第 ' + (top.turn || 0) + ' 轮 · ' + (top.steps || 0) + ' 步';
-    if ($('hfProgSub')) $('hfProgSub').textContent = '工具 ' + (top.tools || 0) + ' 次 · 报错 ' + (top.errors || 0) + ' 次';
-    if ($('hfProgSub2')) $('hfProgSub2').textContent = '会话：' + (top.title ? short(top.title, 14) : '—');
-
-    // 最近动作
-    const acts = (st.feed || []).slice().reverse().slice(0, 5);
-    if ($('hfActs')) $('hfActs').innerHTML = acts.map(f => {
-      const tm = f.t ? new Date(f.t).toTimeString().slice(0, 5) : '';
-      return '<div class="' + (f.ok === false ? 'bad' : '') + '"><i>' + tm + '</i><b>' + humanVerb(f.name) + '</b>' + esc(maskText(humanObj(f.name, f.args))) + '</div>';
-    }).join('') || '<div>暂无动作</div>';
-
-    // 今日之最
-    const tools = st.toolLog || [];
-    let maxMs = 0;
-    for (const t2 of tools) if ((t2.ms || 0) > maxMs) maxMs = t2.ms;
-    const hourAgo = Date.now() - 3600000;
-    const recent = tools.filter(x => (x.t || 0) > hourAgo).length;
-    const lines = [];
-    lines.push('最长一次 <b>' + (maxMs >= 1000 ? (maxMs / 1000).toFixed(1) + ' 秒' : maxMs + ' 毫秒') + '</b>');
-    lines.push('最近 1 小时 <b>' + recent + '</b> 次动作');
-    lines.push('今日共 <b>' + (top.tools || 0) + '</b> 次工具调用');
-    if ((top.jobsActive || 0) > 0) lines.push('后台任务 <b>' + top.jobsActive + '</b> 个');
-    if ($('hfFun')) $('hfFun').innerHTML = lines.map(x => '<div>' + x + '</div>').join('');
-
-    // 会话工作台
-    if ($('hfWork')) {
-      const wl = [];
-      wl.push('<div>' + (top.title ? esc(short(top.title, 15)) : '无活跃会话') + '</div>');
-      wl.push('<div>第 ' + (top.turn || 0) + ' 轮 · ' + (top.steps || 0) + ' 步</div>');
-      wl.push('<div>速率 ' + (st.rate || 0) + '/分 · ' + (top.status === 'tool' ? '干活' : top.status === 'thinking' ? '思考' : '空闲') + '</div>');
-      $('hfWork').innerHTML = wl.join('');
-    }
-
-    // 事件速率数值 + 工具分布（DOM 渲染，字体与面板完全一致）
-    if ($('mRateVal')) {
-      const pts = H.samples;
-      $('mRateVal').textContent = pts.length ? pts[pts.length - 1].v : 0;
-    }
-    if ($('mMix')) {
-      const cnt2 = {};
-      for (const t2 of (H.tools || [])) { const k2 = humanVerb(t2.name); cnt2[k2] = (cnt2[k2] || 0) + 1; }
-      const tops = Object.entries(cnt2).sort((a2, b2) => b2[1] - a2[1]).slice(0, 3);
-      const mx2 = Math.max(1, ...tops.map(e => e[1]));
-      $('mMix').innerHTML = tops.map(e =>
-        '<div class="arow"><b>' + esc(e[0]) + '</b><i><span style="width:' + Math.max(2, Math.round(e[1] / mx2 * 100)) + '%"></span></i><em>x' + e[1] + '</em></div>'
-      ).join('') || '<div class="arow"><b>暂无</b></div>';
-    }
-
-    // 其他 AI（Codex / WorkBuddy / Claude Code / ChatGPT）
-    if ($('hfAgents')) {
-      const rows = [];
-      const list = st.agents || [];
-      for (const a of list) {
-        const on = a.active ? ' on' : '';
-        const det = (a.active && a.detail) ? ' · ' + esc(maskText(a.detail)).slice(0, 16) : '';
-        rows.push('<div class="' + on + '"><i style="background:' + (a.color || '#8d939c') + '"></i><b>' + esc(a.name) + '</b>' + esc(a.state || '') + det + '</div>');
-      }
-      const ext = (window.__EXT && window.__EXT.apps) ? window.__EXT.apps[0] : null;
-      const codexRow = list.find(a => a.id === 'codex');
-      const codexAlive = codexRow && (codexRow.active || (codexRow.state && codexRow.state !== '未运行' && codexRow.state !== '未安装'));
-      if (ext && !codexAlive) {
-        const on = window.__EXT.busy ? ' on' : '';
-        const stt = window.__EXT.busy ? (ext.state === '思考中' || ext.state === '执行中' ? ext.state : '生成中') : (ext.state || '已打开');
-        rows.push('<div class="' + on + '"><i style="background:#98E0CF"></i><b>ChatGPT</b>' + esc(stt) + '</div>');
-      }
-      $('hfAgents').innerHTML = rows.join('') || '<div>暂无</div>';
-    }
-
-    // 多平台标题卡：数据层（位置/淡出交给 rAF 循环）
+    jointView();
     try {
       const now = Date.now();
-      const label = (m) => String(m || '').replace(/[-_.]/g, ' ').replace(/\s+/g, ' ').trim().toUpperCase();
+      const label = m => String(m||'').replace(/[-_.]/g,' ').toUpperCase();
       const items = [];
       for (const s of (st.sessions || [])) {
         if (!s) continue;
@@ -795,11 +697,11 @@ function ingest(st) {
 
     // bottom status + callout
     const big = $('stBig');
-    if (big) big.textContent = (AC >= 0.12 ? '工作中' : '待命') + ' · ' + (st.rate || 0) + ' 事件/分';
+    if (big) big.textContent = (AC >= 0.12 ? '工作中' : '待命') + ' · ' + jointRate() + ' 次工具调用/分';
     if ($('chkK')) $('chkK').textContent = top.ws ? String(top.ws).toUpperCase() : 'NO ACTIVE SESSION';
     if ($('chkV')) $('chkV').textContent = top.title ? short(top.title, 34) : 'idle — waiting for work';
     // 圆环数据卡：最近工具调用 + 会话 + 总计
-    const ringCards = [];
+    const ringCards = (fresh()?.cx?.recent||[]).slice(0,4).map(a=>({k:'CODEX',v:a.name,w:.5,c:[107,227,188]}));
     for (const f of (st.feed || []).slice(-10).reverse()) {
       const dur = f.ms != null ? (f.ms >= 1000 ? (f.ms / 1000).toFixed(1) + 's' : f.ms + 'ms') : '';
       ringCards.push({
@@ -812,8 +714,8 @@ function ingest(st) {
     for (const s2 of sess.slice(0, 3)) {
       ringCards.push({ k: short(s2.ws || 'SESSION', 12).toUpperCase(), v: short(s2.title, 22), w: Math.min(1, (s2.rate || 0) / 40) });
     }
-    ringCards.push({ k: 'EVENTS', v: fmt(tot.events), w: Math.min(1, (st.rate || 0) / 60) });
-    ringCards.push({ k: 'TOOLS', v: fmt(tot.tools), w: Math.min(1, (tot.activeTools || 0) / 3) });
+    ringCards.push({ k: 'DS EVENTS', v: fmt(tot.events), w: Math.min(1, (st.rate || 0) / 60) });
+    ringCards.push({ k: 'DS TOOLS', v: fmt(tot.tools), w: Math.min(1, (tot.activeTools || 0) / 3) });
     HF_CARDS = ringCards.length ? ringCards : HF_CARDS;
 
   }
@@ -1189,41 +1091,75 @@ function ingest(st) {
   const fmtCny = (n) => '¥' + (n || 0).toFixed(4);
   const fmtDur = (ms) => { const m = Math.max(0, Math.round(ms / 60000)); return Math.floor(m / 60) + '时' + String(m % 60).padStart(2, '0') + '分'; };
 
-  function paintUsage(u) {
-    window.__USAGE = u;
-    const labels = ['今日 TOKENS', '今日花费', '余额', '缓存命中', '峰谷剩余'];
-    document.querySelectorAll('.kpi .k').forEach((el, i) => { if (labels[i]) el.textContent = labels[i]; });
-    if (!u || u.error) return;
-    const t2 = u.today || {}, p = u.peak || {}, s = u.session;
-    const vals = [
-      fmtTok(t2.tokens || 0),
-      '¥' + (t2.costCny || 0).toFixed(2),
-      u.balance != null ? '¥' + u.balance.toFixed(2) : '—',
-      ((t2.hit || 0) * 100).toFixed(1) + '%',
-      fmtDur(p.remainMs || 0)
-    ];
-    vals.forEach((v, i) => { const el = document.getElementById('k' + i); if (el) el.textContent = v; });
-    const segs = document.querySelectorAll('.kpi .seg i');
-    const widths = [
-      Math.min(100, (t2.tokens || 0) / 3e8 * 100),
-      Math.min(100, (t2.costCny || 0) / Math.max(1, u.balance || 100) * 200),
-      100,
-      (t2.hit || 0) * 100,
-      Math.min(100, (p.remainMs || 0) / 36e5 / 6 * 100)
-    ];
-    segs.forEach((el, i) => { el.style.width = Math.max(2, Math.round(widths[i] || 2)) + '%'; });
+let joint=null,dsUsage=null,dsTime=0;
+const jointStyle=document.createElement('style');
+jointStyle.textContent='.brand h1{color:#fff!important;-webkit-text-fill-color:#fff!important;letter-spacing:.08em!important;font-size:clamp(15px,1.6vw,29px)!important;white-space:nowrap}.brand p{letter-spacing:.06em!important}.jds{color:#91baff!important}.jcx{color:#6be3bc!important}.kpi .jv{display:flex;align-items:baseline;gap:9px;white-space:nowrap;font-family:Consolas,monospace;font-size:clamp(12px,1.07vw,21px)!important;letter-spacing:0!important}.jv i{color:#53636a;font:normal 11px monospace}.kpi .seg i{background:#91baff!important}.kpi .k{white-space:nowrap}#hf-main h3,#hf-mini h3{color:#b5c3cf!important}#hf-main .feed,#hf-mini .feed,.hf-use,#hfProgSub,#hfProgSub2,#hfNowWhat,#hfNowDur{font-size:clamp(10px,.76vw,15px)!important;line-height:1.48!important}.jrow{display:flex;gap:.6em;align-items:baseline;white-space:nowrap;overflow:hidden}.jrow span{overflow:hidden;text-overflow:ellipsis;flex:1}.jrow small{color:#a0acba;font:inherit}.jrow strong{font:600 .93em Consolas,monospace}.jrow b{color:#e9edf1;font-weight:600}#hfProg{font-size:clamp(12px,1.12vw,20px)!important}#hfNowVerb{font-size:clamp(12px,1.1vw,20px)!important}#hfWork,#hfActs,#hfAgents,#mMix{gap:1px!important}.jbar{height:5px;align-self:center;flex:1;background:#283237}.jbar i{display:block;height:100%;background:#9db9de}';
+jointStyle.textContent+='#hf-mini{grid-template-columns:1fr 1.1fr 1.54fr 1.1fr 1.08fr!important}#hf-mini .p h3,#hf-main .p h3{font-size:clamp(10px,.78vw,14px)!important}#hfActs div,#hfWork div,#hfUse .jrow,#hfFun .jrow,#hfAgents .jrow,#mMix .jrow{font-size:clamp(10px,.78vw,14px)!important}#hf-mini .jrow,#hf-main .jrow{min-height:1.38em}.jrow .jcx~.jbar i{background:#6be3bc}';document.head.appendChild(jointStyle);
+const tag=s=>'<strong class="'+(s==='DS'?'jds':'jcx')+'">'+s+'</strong>';
+const jsTime=t=>new Date(t).toTimeString().slice(0,5);
+const jn=n=>n==null?'—':n>=1e6?(n/1e6).toFixed(2)+'M':n>=10000?(n/1000).toFixed(1)+'K':n.toLocaleString();
+const jq=(a,b)=>b?(100*a/b).toFixed(1)+'%':'—';
+const jmoney=v=>v==null?'—':'¥'+v.toFixed(2);
+const spanLine=(s,k,v)=>'<div class="jrow">'+tag(s)+'<span>'+esc(k)+'</span><small>'+esc(v)+'</small></div>';
+const fresh=()=>joint&&Date.now()-joint.at<16000?joint:null;
+function jointRate(){
+ const j=fresh();return [j?.ds,j?.cx].flatMap(x=>x?.minute||[]).filter(t=>t>Date.now()-60000).length
+}
+function jointView(){
+ const j=fresh(),ds=j?.ds,cx=j?.cx,u=Date.now()-dsTime<16000?dsUsage:null,d=u?.today,c=cx?.total;
+ const now=Date.now(),cycle=Math.floor(now/8000);
+ const sessions=[...(ds?.sessions||[]).map(x=>({...x,src:'DS'})),...(cx?.sessions||[]).map(x=>({...x,src:'Codex'}))].sort((a,b)=>b.at-a.at);
+ const events=[...(ds?.recent||[]).map(x=>({...x,src:'DS'})),...(cx?.recent||[]).map(x=>({...x,src:'Codex'}))].sort((a,b)=>b.time-a.time);
+ const busy=sessions.filter(x=>now-x.at<90000&&x.state&&!['idle','已结束','空闲'].includes(x.state));
+ const cur=busy[0]||sessions[0];
+ const name=document.querySelector('.brand h1'),sub=document.querySelector('.brand p');
+ if(name && name.textContent!=='共振 RESONANCE') name.textContent='共振 RESONANCE';
+ if(sub)sub.textContent=!j?'正在连接本机看板':!cx||cx.missed||!d?'部分数据暂缺':'HALOFLUX  ·  左 DS · 右 Codex  '+jsTime(j.at);
+ const metrics=[
+ ['今日 TOKENS',jn(d?.tokens),jn(c?.samples?c.tokens:null)],
+ ['输入（含缓存）',jn(d?.input),jn(c?.samples?c.input:null)],
+ ['输出 TOKENS',jn(d?.output),jn(c?.samples?c.output:null)],
+ ['缓存命中',jq(d?.cached,d?.input),jq(c?.cached,c?.input)],
+ ['工具调用',jn(ds?.tools),jn(c?.tools)]];
+ document.querySelectorAll('.kpi').forEach((k,i)=>{
+  const v=$('k'+i),a=metrics[i];if(!v||!a)return;
+  k.querySelector('.k').textContent=a[0];v.classList.add('jv');
+  v.innerHTML='<span class="jds">'+a[1]+'</span><i>/</i><span class="jcx">'+a[2]+'</span>';
+  const bar=k.querySelector('.seg');if(bar)bar.style.visibility='hidden';
+ });
+ if(!$('hfNowIcon'))return;
+ const set=(id,val)=>{if($(id))$(id).textContent=val};
+ const html=(id,val)=>{if($(id))$(id).innerHTML=val};
+ set('hfNowIcon',busy.length?'◆':'○');set('hfNowVerb',busy.length?cur.src+' · '+({tool:'工具调用',thinking:'思考中'}[cur.state]||cur.state):'空闲');
+ set('hfNowWhat',cur?short(maskText(cur.title),21):'等待会话');
+ set('hfNowDur',cur?jsTime(cur.at)+' · '+(cur.model||cur.src):'');
+ set('hfProg',sessions.length+' 会话 · '+((c?.turns||0)+(ds?.sessions||[]).reduce((n,x)=>n+x.turns,0))+' 轮');
+ html('hfProgSub',spanLine('DS',ds?ds.sessions.length+' 会话':'—',ds?ds.sessions.reduce((n,x)=>n+x.turns,0)+' 轮':'—'));
+ html('hfProgSub2',spanLine('Codex',cx?cx.sessions.length+' 会话':'—',c?c.turns+' 轮':'—'));
+ html('hfActs',events.slice(0,4).map(x=>spanLine(x.src,x.name,jsTime(x.time))).join('')||'暂无工具调用');
+ set('mRateVal',j?jointRate():'—');
+ const mix=[['DS',ds],['Codex',cx]].flatMap(([src,obj])=>Object.entries(obj?.counts||{}).map(([name,n])=>({src,name,n}))).sort((a,b)=>b.n-a.n);
+ html('mMix',mix.slice(0,4).map(x=>'<div class="jrow">'+tag(x.src)+'<span>'+esc(short(x.name,16))+'</span><div class="jbar"><i style="width:'+100*x.n/mix[0].n+'%"></i></div>'+x.n+'</div>').join('')||'暂无调用');
+ const page=cycle%Math.max(1,Math.ceil(sessions.length/3));
+ html('hfWork',sessions.slice(Math.min(3*page,Math.max(0,sessions.length-3)),Math.min(3*page,Math.max(0,sessions.length-3))+3).map(x=>spanLine(x.src,maskText(x.title||x.model||'会话'),x.tools+' 次')).join('')||'暂无会话');
+ const limits=cx?.limits||[],q=limits[cycle%limits.length],reset=q?.reset&&new Date(q.reset*1000);
+ const period=q?.minutes===10080?'周':q?.minutes%60===0?q.minutes/60+'小时':'';
+ const quota=q?.used!=null&&(!reset||reset>now)?(100-q.used).toFixed(1)+'%':'—';
+ html('hfUse',spanLine('DS','今日费用',jmoney(d?.costCny))+spanLine('DS','余额'+(u?.balanceEstimated?'（估）':''),jmoney(u?.balance))+spanLine('DS',u?.peak?.inPeak?'峰时剩余':'平价剩余',u?.peak?.remainMs!=null?fmtDur(u.peak.remainMs):'—'));
+ html('hfFun',spanLine('Codex',period+'额度剩余',quota)+spanLine('Codex','重置时间',reset&&reset>now?(reset.getMonth()+1)+'/'+reset.getDate()+' '+jsTime(reset):'—')+spanLine('Codex','推理 Tokens',jn(c?.samples?c.reasoning:null)));
+ html('hfAgents',spanLine('DS','缓存输入',jn(d?.cached))+spanLine('Codex','缓存输入',jn(c?.samples?c.cached:null))+spanLine('Codex','费用','未提供'));
+}
+async function pollJoint(){
+ try{const resp=await fetch('/shared-stats',{cache:'no-store',signal:AbortSignal.timeout(6000)});if(resp.ok)joint=await resp.json()}catch{}
+ jointView();
+}
+setInterval(pollJoint,3000);setTimeout(pollJoint,100);
 
-    const el = document.getElementById('hfUse');
-    if (el) {
-      const rows = [];
-      if (s) rows.push('<div>本会话 <b>¥' + s.costCny.toFixed(4) + '</b> · 命中 ' + (s.hit * 100).toFixed(1) + '%</div>');
-      rows.push('<div>今日 <b>' + fmtTok(t2.tokens || 0) + ' tok</b> · ¥' + (t2.costCny || 0).toFixed(2) + '</div>');
-      if (u.balance != null) rows.push('<div>余额 <b>¥' + u.balance.toFixed(2) + '</b></div>');
-      if (p.nextLabel) rows.push('<div>' + (p.inPeak ? '峰时' : '平价') + '剩余 <b>' + fmtDur(p.remainMs || 0) + '</b> · ' + p.nextLabel + ' 转' + (p.inPeak ? '平价' : '峰时') + '</div>');
-      el.innerHTML = rows.join('');
-    }
-  }
 
+ function paintUsage(u){
+   if(u&&!u.error){dsUsage=u;dsTime=Date.now();window.__USAGE=u}
+   jointView();
+ }
   async function pollUsage() {
     try {
       const sid = (LAST_STATE && LAST_STATE.sessions && LAST_STATE.sessions[0]) ? LAST_STATE.sessions[0].id : '';
@@ -1236,3 +1172,4 @@ function ingest(st) {
 
   window.__HF = { read: () => ({ ...C }), hist: H, get activity() { return AC; } };
 })();
+
