@@ -2,7 +2,7 @@
 param([string]$Prefer='spacedesk',[string]$Library='',[int]$WaitLively=45,
       [switch]$Quiet,[switch]$Watch,[switch]$DryRun)
 if ($Prefer -ne 'spacedesk') { return }
-if (!$Library) { $Library=Join-Path $env:LOCALAPPDATA 'Lively Wallpaper\Library\wallpapers\dshhaloflux.001' }
+if (!$Library) { $Library='auto' }
 $script=Join-Path $PSScriptRoot 'tablet-lively.ps1'
 if ($PSVersionTable.PSVersion.Major -ge 7) {
   & $script -Library $Library -Watch:$Watch -DryRun:$DryRun -WaitLively $WaitLively
@@ -10,6 +10,9 @@ if ($PSVersionTable.PSVersion.Major -ge 7) {
 }
 $runtime=Join-Path $env:ProgramFiles 'PowerShell\7\pwsh.exe'
 if (!(Test-Path $runtime)) {
+  $runtime=(Get-Command pwsh.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1).Source
+}
+if (!$runtime) {
   $runtime=Get-AppxPackage 'OpenAI.CodexPrimaryRuntime*' | Sort-Object Version -Descending |
     ForEach-Object { Join-Path $_.InstallLocation 'dependencies\native\powershell\pwsh.exe' } |
     Where-Object { Test-Path $_ } | Select-Object -First 1

@@ -9,8 +9,18 @@
   /* ---------- 1. stop the demo's fake content timers ---------- */
   for (let i = 1; i < 20000; i++) clearInterval(i);
 
-  const HF_VER = 'resonance-20261227';
+  const HF_VER = 'resonance-1.31.2';
   const $ = (id) => document.getElementById(id);
+  // Cache only markup owned by this renderer. Keep animation transforms live.
+  const markup = new WeakMap();
+  function writeHTML(el, value) {
+    if (!el || markup.get(el) === value) return;
+    el.innerHTML = value;
+    markup.set(el, value);
+  }
+  function writeText(el, value) {
+    if (el && el.textContent !== String(value)) el.textContent = value;
+  }
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const esc = (s) => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const F = '"JetBrains Mono",Consolas,monospace';
@@ -110,9 +120,9 @@ const fmt = (n) => (n ?? 0).toLocaleString();
   let lastHookAt = 0;
 let HF_CARD_NODES = null;
 let HF_CARD_ITEMS = [];
-let HF_FRAMES = 0;
-let HF_FPS_AT = 0;
-let HF_FPS_CUR = 0;
+let HF_CARD_FRAMES = 0;
+let HF_CARD_FPS_AT = 0;
+let HF_CARD_FPS_CUR = 0;
 let HF_EXT_LAST_BUSY = 0;
 const HF_FADE_START = 30 * 60 * 1000;  // 未对话 30 分钟后开始淡出
 const HF_LIFE_MS = 40 * 60 * 1000;     // 淡出 10 分钟后消失（总 40 分钟）
@@ -653,11 +663,11 @@ function ingest(st) {
           }
           const list = HF_CARD_ITEMS || [];
           const now = Date.now();
-          HF_FRAMES += 1;
-          if (!HF_FPS_AT) HF_FPS_AT = now;
-          if (now - HF_FPS_AT >= 1000) {
-            HF_FPS_CUR = (HF_FRAMES * 1000) / (now - HF_FPS_AT);
-            HF_FRAMES = 0; HF_FPS_AT = now;
+          HF_CARD_FRAMES += 1;
+          if (!HF_CARD_FPS_AT) HF_CARD_FPS_AT = now;
+          if (now - HF_CARD_FPS_AT >= 1000) {
+            HF_CARD_FPS_CUR = (HF_CARD_FRAMES * 1000) / (now - HF_CARD_FPS_AT);
+            HF_CARD_FRAMES = 0; HF_CARD_FPS_AT = now;
           }
           const alive = new Set();
           list.forEach((it, i) => {
@@ -672,9 +682,9 @@ function ingest(st) {
               el.style.opacity = '0';
             }
             const hk = el.children[0], hv = el.children[1];
-            hk.textContent = it.label;
+            writeText(hk, it.label);
             hk.style.color = '#E8EAEE';
-            hv.innerHTML = esc(it.title || '(无标题)') + '<span class="hbadge" style="color:#A9AEB7">' + esc(it.badge || '') + '</span>';
+            writeHTML(hv, esc(it.title || '(无标题)') + '<span class="hbadge" style="color:#A9AEB7">' + esc(it.badge || '') + '</span>');
             const dx = i * 34, dy = i * 64, sc = i === 0 ? 1 : i === 1 ? 0.84 : 0.72;
             el.style.zIndex = String(9 - i);
             el.style.transform = 'translate(' + dx + 'px,' + dy + 'px) scale(' + sc + ')';
@@ -697,9 +707,9 @@ function ingest(st) {
 
     // bottom status + callout
     const big = $('stBig');
-    if (big) big.textContent = (AC >= 0.12 ? '工作中' : '待命') + ' · ' + jointRate() + ' 次工具调用/分';
-    if ($('chkK')) $('chkK').textContent = top.ws ? String(top.ws).toUpperCase() : 'NO ACTIVE SESSION';
-    if ($('chkV')) $('chkV').textContent = top.title ? short(top.title, 34) : 'idle — waiting for work';
+    writeText(big, (AC >= 0.12 ? '工作中' : '待命') + ' · ' + jointRate() + ' 次工具调用/分');
+    writeText($('chkK'), top.ws ? String(top.ws).toUpperCase() : 'NO ACTIVE SESSION');
+    writeText($('chkV'), top.title ? short(top.title, 34) : 'idle — waiting for work');
     // 圆环数据卡：最近工具调用 + 会话 + 总计
     const ringCards = (fresh()?.cx?.recent||[]).slice(0,4).map(a=>({k:'CODEX',v:a.name,w:.5,c:[107,227,188]}));
     for (const f of (st.feed || []).slice(-10).reverse()) {
@@ -810,7 +820,12 @@ function ingest(st) {
           pulse(st.bursts);
         } catch (e) {}
       });
-      es.onerror = () => setTimeout(connect, 1500);
+      // EventSource already retries transient failures. Replace only a closed stream.
+      es.onerror = () => {
+        if (es.readyState !== EventSource.CLOSED) return;
+        es.onerror = null;
+        setTimeout(connect, 1500);
+      };
     } catch (e) { setTimeout(connect, 1500); }
   }
   connect();
@@ -818,7 +833,7 @@ function ingest(st) {
   /* 诊断：把页面 hidden 状态与 JS 错误报给服务端（/stats 里可见） */
   try {
     setInterval(() => {
-      fetch('/debug/state?h=' + (document.hidden ? 1 : 0) + '&w=' + window.innerWidth + '&h2=' + window.innerHeight + '&dpr=' + (window.devicePixelRatio || 1) + '&fps=' + (HF_FPS_CUR || 0).toFixed(1) + '&ver=' + HF_VER, { cache: 'no-store' }).catch(() => {});
+      fetch('/debug/state?h=' + (document.hidden ? 1 : 0) + '&w=' + window.innerWidth + '&h2=' + window.innerHeight + '&dpr=' + (window.devicePixelRatio || 1) + '&fps=' + drawRate().toFixed(1) + '&cardFps=' + HF_CARD_FPS_CUR.toFixed(1) + '&wall=' + (WALL ? 1 : 0) + '&ver=' + HF_VER, { cache: 'no-store' }).catch(() => {});
     }, 5000);
     window.addEventListener('error', (e) => {
       try { fetch('/debug/state?err=' + encodeURIComponent((e.message || 'err') + ' @ ' + (e.filename || '') + ':' + (e.lineno || 0)), { cache: 'no-store' }).catch(() => {}); } catch (e2) {}
@@ -880,6 +895,25 @@ function ingest(st) {
     }
   });
 
+  // Measure completed Canvas draws against wall time, not the slowed simulation clock.
+  let drawCount = 0, drawStart = 0, lastDraw = 0, canvasFps = 0;
+  function recordDraw(now) {
+    if (!lastDraw || now - lastDraw > 1500) {
+      drawStart = now;
+      drawCount = canvasFps = 0;
+    } else {
+      drawCount++;
+      if (now - drawStart >= 1000) {
+        canvasFps = drawCount * 1000 / (now - drawStart);
+        drawStart = now;
+        drawCount = 0;
+      }
+    }
+    lastDraw = now;
+  }
+  function drawRate() {
+    return HF_PAUSED || idleSleep || performance.now() - lastDraw > 1500 ? 0 : canvasFps;
+  }
   const prevFrame = frame;
   let realLast = performance.now();
   let fakeT = last;                       // `last` is HALOFLUX's own frame clock
@@ -914,6 +948,7 @@ function ingest(st) {
     const speed = 0.10 + 0.90 * ease;                       // was: 0.10 -> 1.00 in one frame
     fakeT += dt * 1000 * speed;
     prevFrame(fakeT);
+    if (ready) recordDraw(performance.now());
   };
 
   /* ---------- 10. local player (QQ Music / Spotify / any SMTC app) ---------- */
@@ -961,6 +996,7 @@ function ingest(st) {
   mediaToggle.addEventListener('click', () => {
     const open = mediaEl.style.display === 'none';
     mediaEl.style.display = open ? 'block' : 'none';
+    if (open) pollMedia();
     mediaToggle.textContent = open ? '♪ 收起' : '♪ 播放器';
   });
 
@@ -977,8 +1013,12 @@ function ingest(st) {
     mState.style.color = ok && m.status === 'Playing' ? '#98e0cf' : '#6b6f78';
   }
 
+  let mediaPending = false;
   async function pollMedia() {
-    try { paintMedia(await (await fetch('/media', { cache: 'no-store' })).json()); } catch (e) {}
+    if (mediaPending || mediaEl.style.display === 'none' || document.hidden) return;
+    mediaPending = true;
+    try { paintMedia(await (await fetch('/media', { cache: 'no-store', signal: AbortSignal.timeout(6000) })).json()); } catch (e) {}
+    finally { mediaPending = false; }
   }
   mediaEl.addEventListener('click', async (e) => {
     const b = e.target.closest('button[data-act]');
@@ -986,7 +1026,8 @@ function ingest(st) {
     try { await fetch('/media/action?do=' + b.dataset.act, { method: 'POST' }); } catch (e) {}
     setTimeout(pollMedia, 700);
   });
-  pollMedia(); setInterval(pollMedia, 2500);   // wallpaper hides the panel ??no polling at all
+  document.addEventListener('visibilitychange', pollMedia);
+  setInterval(pollMedia, 2500);
 
 
   /* ---------- 11. external AI apps (ChatGPT / WorkBuddy) ---------- */
@@ -1114,7 +1155,7 @@ function jointView(){
  const cur=busy[0]||sessions[0];
  const name=document.querySelector('.brand h1'),sub=document.querySelector('.brand p');
  if(name && name.textContent!=='共振 RESONANCE') name.textContent='共振 RESONANCE';
- if(sub)sub.textContent=!j?'正在连接本机看板':!cx||cx.missed||!d?'部分数据暂缺':'HALOFLUX  ·  左 DS · 右 Codex  '+jsTime(j.at);
+ writeText(sub,!j?'正在连接本机看板':!cx||cx.missed||!d?'部分数据暂缺':'HALOFLUX  ·  左 DS · 右 Codex  '+jsTime(j.at));
  const metrics=[
  ['今日 TOKENS',jn(d?.tokens),jn(c?.samples?c.tokens:null)],
  ['输入（含缓存）',jn(d?.input),jn(c?.samples?c.input:null)],
@@ -1123,13 +1164,13 @@ function jointView(){
  ['工具调用',jn(ds?.tools),jn(c?.tools)]];
  document.querySelectorAll('.kpi').forEach((k,i)=>{
   const v=$('k'+i),a=metrics[i];if(!v||!a)return;
-  k.querySelector('.k').textContent=a[0];v.classList.add('jv');
-  v.innerHTML='<span class="jds">'+a[1]+'</span><i>/</i><span class="jcx">'+a[2]+'</span>';
+  writeText(k.querySelector('.k'), a[0]);if(!v.classList.contains('jv'))v.classList.add('jv');
+  writeHTML(v, '<span class="jds">'+a[1]+'</span><i>/</i><span class="jcx">'+a[2]+'</span>');
   const bar=k.querySelector('.seg');if(bar)bar.style.visibility='hidden';
  });
  if(!$('hfNowIcon'))return;
- const set=(id,val)=>{if($(id))$(id).textContent=val};
- const html=(id,val)=>{if($(id))$(id).innerHTML=val};
+ const set=(id,val)=>writeText($(id),val);
+ const html=(id,val)=>writeHTML($(id),val);
  set('hfNowIcon',busy.length?'◆':'○');set('hfNowVerb',busy.length?cur.src+' · '+({tool:'工具调用',thinking:'思考中'}[cur.state]||cur.state):'空闲');
  set('hfNowWhat',cur?short(maskText(cur.title),21):'等待会话');
  set('hfNowDur',cur?jsTime(cur.at)+' · '+(cur.model||cur.src):'');
@@ -1149,8 +1190,11 @@ function jointView(){
  html('hfFun',spanLine('Codex',period+'额度剩余',quota)+spanLine('Codex','重置时间',reset&&reset>now?(reset.getMonth()+1)+'/'+reset.getDate()+' '+jsTime(reset):'—')+spanLine('Codex','推理 Tokens',jn(c?.samples?c.reasoning:null)));
  html('hfAgents',spanLine('DS','缓存输入',jn(d?.cached))+spanLine('Codex','缓存输入',jn(c?.samples?c.cached:null))+spanLine('Codex','费用','未提供'));
 }
+let jointPending=false;
 async function pollJoint(){
- try{const resp=await fetch('/shared-stats',{cache:'no-store',signal:AbortSignal.timeout(6000)});if(resp.ok)joint=await resp.json()}catch{}
+ if(jointPending)return;
+ jointPending=true;
+ try{const resp=await fetch('/shared-stats',{cache:'no-store',signal:AbortSignal.timeout(6000)});if(resp.ok)joint=await resp.json()}catch{}finally{jointPending=false}
  jointView();
 }
 setInterval(pollJoint,3000);setTimeout(pollJoint,100);
@@ -1172,4 +1216,3 @@ setInterval(pollJoint,3000);setTimeout(pollJoint,100);
 
   window.__HF = { read: () => ({ ...C }), hist: H, get activity() { return AC; } };
 })();
-

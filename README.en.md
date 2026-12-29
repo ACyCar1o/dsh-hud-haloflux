@@ -3,11 +3,11 @@
 [中文](README.md) | **English**
 
 ![Version](https://img.shields.io/github/v/tag/ACyCar1o/dsh-hud-haloflux?label=version&color=blue)
-![Node](https://img.shields.io/badge/node-%E2%89%A522-339933)
+![Node](https://img.shields.io/badge/node-24%20LTS-339933)
 ![License](https://img.shields.io/badge/license-PolyForm%20NC%20%2B%20MIT-lightgrey)
 ![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11-0078D4)
 
-[Download v1.31.0](https://github.com/ACyCar1o/dsh-hud-haloflux/releases/tag/v1.31.0) · [Installation](INSTALL.md) · [Changes](CHANGELOG.md)
+[Download v1.31.2](https://github.com/ACyCar1o/dsh-hud-haloflux/releases/download/v1.31.2/DSH-HUD-portable.zip) · [Installation](INSTALL.md) · [Changes](CHANGELOG.md)
 
 **共振 RESONANCE** puts DeepSeek Harness and Codex on one desktop. Read the blue numbers on the left for DeepSeek and the green numbers on the right for Codex. Compare tokens, input, output, cache hits and tool calls without switching windows.
 
@@ -16,9 +16,11 @@ The HALOFLUX ring responds to session activity. The lower panels show recent too
 > ⚠️ HALOFLUX is licensed under **PolyForm Noncommercial** — **personal, non-commercial use only**.
 > Details in [NOTICE.md](NOTICE.md). The on-screen credit is hidden by default; set `SHOW_CREDIT = true` in `bridge.js` to show it again.
 
-![Overview](docs/screenshots/overview-131.png)
-
 ![Live demo](docs/screenshots/demo-131.gif)
+
+**New in v1.31.2** · Fewer redundant UI updates, isolated display recovery and [custom data folders](INSTALL.md#data-paths).
+
+[Full resolution preview](docs/screenshots/overview-131.png)
 
 **Tablet reconnect** · In Lively’s per-screen mode, one non-primary spacedesk display can recover an empty wallpaper slot. Other screens and existing wallpapers are left alone. Requires PowerShell 7, compatible Lively desktop IPC and the configured library folder. See [setup](INSTALL.md).
 
@@ -67,8 +69,10 @@ All text (chart labels, counters, event-rate value) is rendered as **DOM**; canv
 
 ## Quick start
 
+v1.31.2 requires Node with native Zstd support. Enable startup in Lively itself if desired. The HUD no longer restarts the entire wallpaper host. The /stats endpoint reports Canvas draws and card updates separately. Neither measures tablet delivery.
+
 ```powershell
-# 1. Node.js 22+ (the only runtime dependency; the server has zero npm packages)
+# 1. Node.js 24 LTS (the only runtime dependency; the server has zero npm packages)
 winget install OpenJS.NodeJS.LTS
 
 # 2. Unpack this project and run the installer (writes autostart + starts the server)
@@ -110,16 +114,9 @@ haloflux/lab.html + runtime-injected bridge.js
 Lively Wallpaper (WebView2) → desktop wallpaper
 ```
 
-## Performance (measured on this machine, 3840×2160 / i9-14900KF)
+## Performance
 
-| Scenario | CPU | RAM |
-|---|---|---|
-| Data service | ≈0.3% of one core | 70–110 MB |
-| Wallpaper · idle | ≈2–4% of one core | ≈0.8–1.1 GB |
-| Wallpaper · working | ≈30–41% of one core | ≈1.1–1.3 GB |
-
-> Most of the RAM is the Lively/WebView2 baseline (any web wallpaper costs roughly the same).
-> Tune `devicePixelRatio`, frame budget and `LOAD` in `bridge.js` to lower it further.
+Compare /stats canvasFps and cardFps at the same resolution and workload. These measure local rendering, not network delivery.
 
 ## Author & credits
 

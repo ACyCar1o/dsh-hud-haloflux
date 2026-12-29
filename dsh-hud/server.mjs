@@ -1,18 +1,21 @@
 import {codexStats} from './codex-stats.mjs';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
-import { readdirSync, statSync, readFileSync } from 'node:fs';
+import { readdirSync, statSync, readFileSync, openSync, readSync, closeSync } from 'node:fs';
 import { execFile } from 'node:child_process';
 import { join, extname, resolve, normalize } from 'node:path';
-import { homedir } from 'node:os';
+import { dshHome } from './data-paths.mjs';
 import zlib from 'node:zlib';
 
+if (typeof zlib.zstdDecompressSync !== 'function') {
+  throw new Error('HALOFLUX needs Node.js with Zstd support. Install Node.js 24 LTS.');
+}
 const HOST = '127.0.0.1';
 const PORT = Number(process.env.HUD_PORT || 7788);
 const ROOT = resolve(process.argv[2] || '.');
 const STATIC_DIR = join(ROOT, 'haloflux');
 import { collectAgents } from './agents.mjs';
-const SESSIONS = join(homedir(), '.dsh', 'sessions');
+const SESSIONS = join(dshHome, 'sessions');
 const POLL_MS = 500;
 const ACTIVE_WINDOW = 45 * 60 * 1000;   // 会话保留 45 分钟：卡片生命周期是 40 分钟
 
@@ -56,26 +59,37 @@ function listSessionFiles() {
   return files;
 }
 
-/* ---------------- zstd: split on frame magic ---------------- */
-const MAGIC = Buffer.from([0x28, 0xb5, 0x2f, 0xfd]);
+/* Zstd frame boundaries. Node can return partial output without throwing
+   on truncated input. Only advance the cursor past a complete last block
+   (and optional checksum), never past an in-progress append. */
+const MAGIC = 0xfd2fb528;
+function frameEnd(buf, start) {
+  if (buf.length - start < 5) return 0;
+  if (buf.readUInt32LE(start) !== MAGIC) return -1;
+  const flags = buf[start + 4], single = flags & 32;
+  const dictionaryBytes = [0, 1, 2, 4][flags & 3];
+  const sizeBytes = [single ? 1 : 0, 2, 4, 8][flags >>> 6];
+  let pos = start + 5 + (single ? 0 : 1) + dictionaryBytes + sizeBytes;
+  while (pos + 3 <= buf.length) {
+    const block = buf.readUIntLE(pos, 3), type = (block >>> 1) & 3;
+    if (type === 3) return -1;
+    pos += 3 + (type === 1 ? 1 : block >>> 3);
+    if (block & 1) {
+      if (flags & 4) pos += 4;
+      return pos <= buf.length ? pos : 0;
+    }
+  }
+  return 0;
+}
 function decodeFrom(buf, start) {
   const parts = [];
   let pos = start;
-  while (pos < buf.length - 3) {
-    if (buf[pos] !== 0x28 || buf[pos + 1] !== 0xb5 || buf[pos + 2] !== 0x2f || buf[pos + 3] !== 0xfd) return { parts, pos, bad: true };
-    // find next magic after pos
-    let next = buf.indexOf(MAGIC, pos + 4);
-    let done = null, end = -1;
-    while (next !== -1) {
-      try { done = zlib.zstdDecompressSync(buf.subarray(pos, next)); end = next; break; } catch { next = buf.indexOf(MAGIC, next + 1); }
-    }
-    if (!done) {
-      try { done = zlib.zstdDecompressSync(buf.subarray(pos)); end = buf.length; } catch { /* incomplete tail */ }
-    }
-    if (!done) break;
-    parts.push(done);
+  while (pos < buf.length) {
+    const end = frameEnd(buf, pos);
+    if (end <= 0) return { parts, pos, bad: end < 0 };
+    try { parts.push(zlib.zstdDecompressSync(buf.subarray(pos, end))); }
+    catch { break; }
     pos = end;
-    if (pos >= buf.length) break;
   }
   return { parts, pos, bad: false };
 }
@@ -145,9 +159,22 @@ function onEvent(s, ev) {
   }
 }
 
-function updateSession(entry) {
-  let st;
-  try { st = statSync(entry.file); } catch { sessions.delete(entry.key); return null; }
+// Read only appended frames. Incomplete frames stay unconsumed until the next tick.
+function readSuffix(file, offset, end) {
+  const fd = openSync(file, 'r');
+  try {
+    const buf = Buffer.allocUnsafe(end - offset);
+    let n = 0;
+    while (n < buf.length) {
+      const count = readSync(fd, buf, n, buf.length - n, offset + n);
+      if (!count) break;
+      n += count;
+    }
+    return buf.subarray(0, n);
+  } finally { closeSync(fd); }
+}
+
+function updateSession(entry, st) {
   let s = sessions.get(entry.key);
   if (!s) { s = newSess(entry); sessions.set(entry.key, s); }
   else if (s.file !== entry.file) { s = newSess(entry); sessions.set(entry.key, s); }
@@ -156,11 +183,11 @@ function updateSession(entry) {
   if (st.size === s.consumed) return s;
 
   let buf;
-  try { buf = readFileSync(entry.file); } catch (e) { s.err = String(e.message || e); return s; }
-  const { parts, pos, bad } = decodeFrom(buf, s.consumed);
+  try { buf = readSuffix(entry.file, s.consumed, st.size); } catch (e) { s.err = String(e.message || e); return s; }
+  const { parts, pos, bad } = decodeFrom(buf, 0);
   if (bad) { s = newSess(entry); sessions.set(entry.key, s); return s; }
   if (!parts.length) return s;
-  s.consumed = pos;
+  s.consumed += pos;
   const text = Buffer.concat(parts).toString('utf8');
   s.tail += text;
   const lines = s.tail.split('\n');
@@ -331,7 +358,7 @@ function refreshExternal() {
 
 
 /* ---------------- usage / cost (reads the dsh-cost-meter ledger) ---------------- */
-const LEDGER = join(homedir(), '.dsh', 'storages', 'cost-meter', 'ledger.json');
+const LEDGER = join(dshHome, 'storages', 'cost-meter', 'ledger.json');
 let usageCache = { at: 0, data: null };
 
 function buildUsage() {
@@ -388,8 +415,6 @@ function buildUsage() {
 /* ---------------- http ---------------- */
 let dbg = { hidden: null, err: '', at: 0 };
 const clients = new Set();
-let lastClientAt = Date.now();   // 最后一次有壁纸页面连上的时间
-let lastPagePollAt = Date.now(); // 最后一次页面主动轮询（/external）的时间
 
 function sendJson(res, obj) {
   const b = Buffer.from(JSON.stringify(obj));
@@ -427,6 +452,7 @@ const server = createServer(async (req, res) => {
   if (p === '/stats') {
     const u = process.cpuUsage();
     return sendJson(res, {
+      service: 'dsh-hud', pid: process.pid, version: '1.31.2',
       cpuMs: (u.user + u.system) / 1000,
       uptimeMs: Math.round(process.uptime() * 1000),
       rssMB: Math.round(process.memoryUsage().rss / 1e6),
@@ -434,9 +460,9 @@ const server = createServer(async (req, res) => {
       toolLog: toolLog.length,
       clients: clients.size,
       pageHidden: dbg.hidden,
-      pageW: dbg.w, pageH: dbg.h2, pageDpr: dbg.dpr, pageFps: dbg.fps, pageVer: dbg.ver,
+      pageW: dbg.w, pageH: dbg.h2, pageDpr: dbg.dpr, pageFps: dbg.fps, canvasFps: dbg.fps, cardFps: dbg.cardFps, pageVer: dbg.ver,
       pageErr: dbg.err,
-      pageDbgAt: dbg.at,
+      pageDbgAt: dbg.at, sampleAt: dbg.sampleAt, wallSampleAt: dbg.wallSampleAt,
     });
   }
   if (p === '/hook') {
@@ -466,7 +492,13 @@ const server = createServer(async (req, res) => {
       const q2 = url.searchParams;
       if (q2.has('h')) dbg.hidden = q2.get('h') === '1';
       if (q2.has('err')) dbg.err = String(q2.get('err')).slice(0, 300);
-      if (q2.has('fps')) dbg.fps = Number(q2.get('fps'));
+      if (q2.has('fps')) {
+        // Older pages only reported the title-card timer.
+        dbg.sampleAt = Date.now();
+        if (q2.get('wall') === '1') dbg.wallSampleAt = dbg.sampleAt;
+        dbg.cardFps = Number(q2.get('cardFps') ?? q2.get('fps'));
+        dbg.fps = q2.has('cardFps') ? Number(q2.get('fps')) : null;
+      }
       if (q2.has('ver')) dbg.ver = String(q2.get('ver')).slice(0, 40);
       if (q2.has('w')) { dbg.w = Number(q2.get('w')); dbg.h2 = Number(q2.get('h2')); dbg.dpr = Number(q2.get('dpr')); }
       dbg.at = Date.now();
@@ -475,7 +507,6 @@ const server = createServer(async (req, res) => {
   }
 
   if (p === '/external') {
-    lastPagePollAt = Date.now();
     if (Date.now() - externalCache.at > 3000) refreshExternal();
     return sendJson(res, { ...externalCache.data, busy: Date.now() < chatgptBusyUntil, age: Date.now() - externalCache.at });
   }
@@ -512,7 +543,6 @@ const server = createServer(async (req, res) => {
     });
     res.write('retry: 1000\n\n');
     clients.add(res);
-    lastClientAt = Date.now();
     req.on('close', () => clients.delete(res));
     return;
   }
@@ -550,8 +580,8 @@ function tick() {
         const s = sessions.get(entry.key);
         if (!s || s.consumed !== st.size) continue;
       }
-      updateSession(entry);
-    } catch { /* skip */ }
+      updateSession(entry, st);
+    } catch (err) { if (err.code === 'ENOENT') sessions.delete(entry.key); }
   }
   const payload = aggregate();
   payload.hook = lastHook; payload.hookLog = hookLog; payload.hookBusyUntil = hookBusyUntil;
@@ -577,33 +607,8 @@ function tick() {
 tick();
 setInterval(tick, POLL_MS);
 
-/* 看门狗（v1.14 起）：只记录 + 每小时最多一次「干净重启 Lively」
-   不再自动 setwp --file reload —— 每次 reload 都会遗弃一个 2~3.5GB 的 WebView2 GPU 进程，
-   自动恢复反而在制造故障（社区实测会顶到 OOM 0xE0000008）。 */
-let lastHealAt = 0;
-setInterval(() => {
-  const now = Date.now();
-  const pageFresh = now - lastPagePollAt < 300000;
-  if (clients.size > 0 && pageFresh) { lastClientAt = now; return; }
-  if (now - lastClientAt < 300000) return;
-  if (now - lastHealAt < 3600000) {
-    console.log('[watchdog] page unhealthy, cooling down (last heal < 60min)');
-    return;
-  }
-  lastHealAt = now; lastClientAt = now; lastPagePollAt = now;
-  const LIVELY = 'C:\\Program Files\\Lively Wallpaper\\Lively.exe';
-  console.log('[watchdog] page unhealthy -> clean restart Lively');
-  try {
-    execFile('taskkill', ['/IM', 'Lively.exe', '/F'], { windowsHide: true }, () => {
-      setTimeout(() => { try { execFile(LIVELY, [], { windowsHide: true }, () => {}); } catch (e) {} }, 4000);
-      setTimeout(() => {
-        try { execFile('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', join(ROOT, 'dsh-hud', 'cleanup-webviews.ps1')], { windowsHide: true }, () => {}); } catch (e) {}
-        try { execFile('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', join(ROOT, 'dsh-hud', 'fix-wallpaper-screen.ps1'), '-Quiet'], { windowsHide: true }, () => {}); } catch (e) {}
-      }, 25000);
-    });
-  } catch (e) {}
-}, 60000);
-
+// A disconnected tablet is normal. The page handles stale streams itself.
+// Never terminate or relaunch the shared wallpaper host from this service.
 server.on('error', (e) => {
   if (e.code === 'EADDRINUSE') { console.log(`port ${PORT} already in use — HUD server is already running`); process.exit(0); }
   throw e;

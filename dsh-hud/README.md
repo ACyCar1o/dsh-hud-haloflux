@@ -20,18 +20,18 @@
 | `external.ps1` / `workbuddy-probe.ps1` | ChatGPT UIA 探针 / WorkBuddy 备用 OCR 探针 |
 | `media.ps1` | 系统媒体会话读写 |
 | `fix-wallpaper-screen.ps1` | 仅恢复空白的 spacedesk 副屏 |
-| `daemon.ps1` | 无窗口守护：node 掉线 3–10 秒自动拉起、Lively 掉线自动重开 |
-| `stack.ps1` | 后台维护：清重复实例 + 重启 + 自愈测试 |
+| `daemon.ps1` | 无窗口守护：仅守护本项目 Node 服务，Lively 自启由用户控制 |
+| `stack.ps1` | 后台维护：按安装路径重启服务与监听 |
 | `start.ps1` | 一次性设置：平板重连监听 + 确保守护在跑 |
-| `recover-wallpaper.cmd` | 壁纸丢了双击恢复 |
+| `recover-wallpaper.cmd` | 检查服务并尝试恢复空白平板 |
 | `wall-proj/` | Lively / Wallpaper Engine 壁纸工程 |
 
 ## 后台结构
 
 ```
-登录 → %Startup%\dsh-hud-start.vbs（ASCII、无窗口）
-        → conhost.exe --headless powershell -File daemon.ps1
-             → 单实例守护：7788 掉线 → 隐藏启动 node server.mjs；Lively 掉线 → 重新拉起
+登录 → dsh-hud-start.vbs → start.ps1
+    ├─ daemon.ps1 → node server.mjs（仅守护本项目的数据服务）
+    └─ unlock-reload.ps1 → 平板监听（可选，等待 Lively 和 spacedesk）
 ```
 
 > 不要把 `daemon.ps1` 放进 DSH 命令里运行（DSH 会把它当命令子进程）。

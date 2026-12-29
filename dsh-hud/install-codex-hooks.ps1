@@ -24,7 +24,7 @@ if (-not (Test-Path $codexHome)) { throw "找不到 Codex 目录：$codexHome（
 
 $events = @('UserPromptSubmit','PreModelRequest','PostModelRequest','PreToolUse','PostToolUse','PermissionRequest','Stop','Interrupt')
 $command = '"{0}" "{1}"' -f $node, $hookScript
-$marker = 'codex-hook.mjs'
+
 
 # 读现有 hooks.json（可能不存在）
 $doc = $null
@@ -41,16 +41,14 @@ if (-not $doc.PSObject.Properties['hooks']) {
 
 # 先备份
 if (Test-Path $hooksPath) {
-  $backup = $hooksPath + '.bak-' + (Get-Date -Format 'yyyyMMdd-HHmmss')
+  $backup = $hooksPath + '.bak-' + (Get-Date -Format 'yyyyMMdd-HHmmss-fffffff')
   Copy-Item $hooksPath $backup -Force
   Write-Host "已备份：$backup"
 }
 
 function Test-OurGroup($group) {
-  foreach ($h in $group.hooks) {
-    if ($h.command -and ($h.command -match [regex]::Escape($marker))) { return $true }
-  }
-  return $false
+  # Keep mixed or unrelated user groups intact.
+  return (@($group.hooks).Count -eq 1 -and $group.hooks[0].command -eq $command)
 }
 
 if ($Uninstall) {

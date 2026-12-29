@@ -3,11 +3,11 @@
 **中文** | [English](README.en.md)
 
 ![Version](https://img.shields.io/github/v/tag/ACyCar1o/dsh-hud-haloflux?label=version&color=blue)
-![Node](https://img.shields.io/badge/node-%E2%89%A522-339933)
+![Node](https://img.shields.io/badge/node-24%20LTS-339933)
 ![License](https://img.shields.io/badge/license-PolyForm%20NC%20%2B%20MIT-lightgrey)
 ![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11-0078D4)
 
-[下载 v1.31.0](https://github.com/ACyCar1o/dsh-hud-haloflux/releases/tag/v1.31.0) · [安装指南](INSTALL.md) · [更新日志](CHANGELOG.md)
+[下载 v1.31.2](https://github.com/ACyCar1o/dsh-hud-haloflux/releases/download/v1.31.2/DSH-HUD-portable.zip) · [安装指南](INSTALL.md) · [更新日志](CHANGELOG.md)
 
 **共振 RESONANCE** 把 DeepSeek Harness 和 Codex 放在同一张动态壁纸上。顶部每组数字左蓝右绿，左边看 DeepSeek，右边看 Codex。今天用了多少 Token、缓存命中率多少、调用了几次工具，一眼就能对照。
 
@@ -16,9 +16,11 @@
 > ⚠️ HALOFLUX 采用 **PolyForm Noncommercial** 许可：**仅限个人非商业使用**，详见 [NOTICE.md](NOTICE.md)。
 > 署名默认不在画面上显示（`bridge.js` 的 `SHOW_CREDIT = true` 可重新打开）；完整版权信息见 `NOTICE.md` / `LICENSE`。
 
-![整体画面](docs/screenshots/overview-131.png)
-
 ![会话活动与光环联动](docs/screenshots/demo-131.gif)
+
+**v1.31.2 更新** · 面板按需刷新，收起播放器即停止媒体查询。支持[自定义数据目录](INSTALL.md#data-paths)，普通显示器也能用，无需平板。
+
+[查看高清全景](docs/screenshots/overview-131.png)
 
 **平板重连** · Lively 使用按屏幕独立设置时，单台 spacedesk 副屏重新连接后可自动恢复空白壁纸。已有壁纸保持原样，平板离线时不回退到主屏。需要 PowerShell 7、兼容的 Lively 桌面版和匹配的壁纸库路径，详见[安装指南](INSTALL.md)。
 
@@ -78,12 +80,12 @@ DSH 在 Windows 上会把**每条命令的整棵进程树**塞进一个 `KILL_ON
 
 所以本项目**不从 DSH 命令里启动常驻进程**：它们由开机启动项拉起，并用 `conhost.exe --headless`
 托管（实测零窗口）。日常恢复壁纸用 `dsh-hud\recover-wallpaper.cmd`；
-维护后台用 `dsh-hud\stack.ps1`（清理重复实例、重启守护、跑一次自愈测试）。
+维护后台用 `dsh-hud\stack.ps1`（只重启当前安装的服务和监听）。
 
 ## 快速开始
 
 ```powershell
-# 1. 装 Node.js 22+（只需要它，服务端零第三方依赖）
+# 1. 装 Node.js 24 LTS（只需要它，服务端零第三方依赖）
 winget install OpenJS.NodeJS.LTS
 
 # 2. 解压本项目，运行安装脚本（自动写开机自启 + 启动服务）
@@ -115,19 +117,19 @@ powershell -NoProfile -ExecutionPolicy Bypass -File dsh-hud\install-codex-hooks.
 
 ## 后台运行与自愈
 
+v1.31.2 不会代替用户重启 Lively。需要随登录启动壁纸时，请在 Lively 内开启自启。调试数据见 [安装与自检](INSTALL.md)，维护测试见 [测试指南](tests/README.md)。
+
 ```
-登录 → %Startup%\dsh-hud-start.vbs（ASCII、无窗口）
-        → conhost.exe --headless powershell -File dsh-hud\daemon.ps1
-             → 单实例守护（文件锁）
-                  ├─ 7788 不在监听 → 隐藏启动 node server.mjs（掉线 3–10 秒内拉起）
-                  └─ 启动时调用 fix-wallpaper-screen.ps1 选屏
+登录 → dsh-hud-start.vbs → start.ps1
+    ├─ daemon.ps1 → node server.mjs（仅守护本项目的数据服务）
+    └─ unlock-reload.ps1 → 平板监听（可选，等待 Lively 和 spacedesk）
 ```
 
 | 脚本 | 作用 |
 |---|---|
 | `dsh-hud/daemon.ps1` | 守护：node 掉线自动重启，日志写 `server.log` |
-| `dsh-hud/stack.ps1` | 维护：清理重复守护/node，重启一份干净的，并做自愈测试 |
-| `dsh-hud/recover-wallpaper.cmd` | 壁纸丢了双击恢复（重载 + 选屏 + 打开预览） |
+| `dsh-hud/stack.ps1` | 维护：只重启当前安装的服务和监听，支持 -WhatIf |
+| `dsh-hud/recover-wallpaper.cmd` | 尝试恢复空白平板并打开预览，不重启 Lively |
 | `dsh-hud/start.ps1` | 一次性设置：平板重连监听 + 确保守护在跑（不常驻） |
 
 > 不需要管理员权限、不需要计划任务；也不要从 DSH 命令里直接运行 `daemon.ps1`（它会被当成命令子进程）。
@@ -144,7 +146,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File dsh-hud\install-codex-hooks.
 | `dsh-hud/media.ps1` | 系统媒体会话读写（上下曲/播放暂停） |
 | `dsh-hud/fix-wallpaper-screen.ps1` | 检查 spacedesk 平板并调用 tablet-lively.ps1 |
 | `dsh-hud/daemon.ps1` | 无窗口守护：node 掉线自动重启 |
-| `dsh-hud/stack.ps1` | 后台维护：清重复实例 + 重启 + 自愈测试 |
+| `dsh-hud/stack.ps1` | 后台维护：按安装路径重启服务与监听 |
 | `dsh-hud/wall-proj/` | Lively / Wallpaper Engine 壁纸工程 |
 | `dsh-hud/install.ps1` | 一键安装（写开机自启 + 启动守护） |
 | `dsh-hud/verify-after-reboot.ps1` | 重启后自检 |
@@ -167,16 +169,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File dsh-hud\install-codex-hooks.
                   Lively Wallpaper（WebView2）→ iPad 桌面壁纸
 ```
 
-## 性能（本机实测，3840×2160 / i9-14900KF）
+## 性能观察
 
-| 场景 | CPU | 内存 |
-|---|---|---|
-| 数据服务 | ≈0.3% 单核 | 70–110 MB |
-| 壁纸 · 待命 | ≈2–4% 单核 | ≈0.8–1.1 GB |
-| 壁纸 · 工作中 | ≈30–41% 单核 | ≈1.1–1.3 GB |
-
-> 内存大头是 Lively/WebView2 基线（换任何壁纸都差不多）。
-> 可在 `bridge.js` 调 `devicePixelRatio`、帧率、`LOAD` 进一步降载。
+在相同分辨率和会话活动下，对比 [/stats](http://127.0.0.1:7788/stats) 的 canvasFps（画布绘制）和 cardFps（卡片刷新）。这两个数值均无法衡量平板实际接收帧率。
 
 ## 作者与致谢
 

@@ -50,11 +50,10 @@ function Test-UnderDsh {
 }
 # ---------------------------------------------------------------------------
 
-# 1) 已经有别的守护在跑 → 退出；否则无论端口是否占用都留下来守护
-$others = @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object {
-  $_.ProcessId -ne $PID -and $_.CommandLine -match '-File .*dsh-hud\\start\.ps1'
-})
-if ($others.Count -gt 0) { exit 0 }
+. (Join-Path $PSScriptRoot 'hud-runtime.ps1')
+if ($Port -ne 7788) { throw 'The desktop stack uses port 7788.' }
+Test-HudNode
+$null=Get-HudListener
 
 # 2) 如果本脚本是在 DSH 命令里被拉起的（Job 内 / DSH 环境变量存在），改为 WMI 重拉并立即退出，
 #    避免把命令卡住、也避免服务被 DSH 的 Job 连带杀掉
@@ -77,7 +76,7 @@ Write-Host "DSH HUD starting on http://127.0.0.1:$Port/" -ForegroundColor Cyan
 
 # Watch spacedesk reconnects, including late connections after login.
 $unlock = Join-Path $PSScriptRoot 'unlock-reload.ps1'
-$running = Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -like '*unlock-reload.ps1*' }
+$running = Get-HudProcesses @('launcher','watch')
 if (-not $running -and (Test-Path $unlock)) {
   Start-Detached -File 'powershell.exe' -Arguments ('-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "' + $unlock + '"') | Out-Null
   Log 'tablet watcher started'
@@ -85,7 +84,7 @@ if (-not $running -and (Test-Path $unlock)) {
 
 # 确保守护在跑（conhost --headless，无窗口）；node 由 daemon.ps1 负责看护
 $daemonPath = Join-Path $PSScriptRoot 'daemon.ps1'
-$daemonRun = Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -like '*daemon.ps1*' }
+$daemonRun = Get-HudProcesses daemon
 if (-not $daemonRun -and (Test-Path $daemonPath)) {
   Start-Detached -File 'conhost.exe' -Arguments ('--headless powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "' + $daemonPath + '"') | Out-Null
   Log 'daemon launched'

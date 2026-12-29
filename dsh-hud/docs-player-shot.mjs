@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path';
 
 const PORT = 9990;
 const ROOT = dirname(fileURLToPath(import.meta.url));
-const OUT = join(ROOT, '..', 'dsh-hud-haloflux', 'docs', 'screenshots');
+const OUT = join(ROOT, '..', 'docs', 'screenshots');
 
 const t = await (await fetch(`http://127.0.0.1:${PORT}/json/new?about:blank`, { method: 'PUT' })).json();
 const ws = new WebSocket(t.webSocketDebuggerUrl);

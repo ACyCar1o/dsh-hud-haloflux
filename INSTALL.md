@@ -13,7 +13,7 @@
 
 **需要：**
 - Windows 10 / 11（64 位）
-- [Node.js](https://nodejs.org) **22 LTS 或更新**（Node 20 也能跑，但 WorkBuddy / Codex 会话标题这类功能会静默降级）
+- [Node.js](https://nodejs.org) 推荐 24 LTS，需提供 `node:zlib` 的 `zstdDecompressSync`。安装时自动检查该能力。
 - [Lively Wallpaper](https://www.rocksdanister.com/lively/)（免费，把网页变成桌面壁纸；不装也能用浏览器预览）
 
 **不需要：**
@@ -24,7 +24,7 @@
 **装完之后，你电脑上会多出：**
 - 一个**无窗口**的开机自启后台进程（`dsh-hud-start.vbs` → `start.ps1` → 守护进程）
 - 一个只监听 `127.0.0.1:7788` 的本地服务（不对外开放、不上传任何数据）
-- 所有数据只留在这台电脑上；卸载见文末
+- 会话统计在本机处理。上游页面可能请求 Google Fonts 字体，分享前请检查会话标题与用量。
 
 ---
 
@@ -42,11 +42,11 @@ winget install OpenJS.NodeJS.LTS
 node -v
 ```
 
-看到 `v22.x.x` 或更高就对了（`v24` 也可以）。
+推荐 24 LTS。Node 20 不支持本项目使用的内置 Zstd 解压。已安装其他版本时先检查，输出应为 `function`。
 
-> 用 Node 20 也能启动，但内置的 `node:sqlite` 不可用，WorkBuddy / Codex 卡的标题会退化成"无标题"。
-
----
+```powershell
+node -p "typeof require('node:zlib').zstdDecompressSync"
+```
 
 ## 第 2 步 · 下载并解压
 
@@ -73,33 +73,9 @@ D:\Apps\dsh-hud\
 powershell -NoProfile -ExecutionPolicy Bypass -File dsh-hud\install.ps1
 ```
 
-**成功的输出长这样：**
+安装脚本先检查 Node 和端口归属，再写入 UTF-16 登录启动项并核对服务身份。遇到旧目录启动项或其他程序占用 7788 时会停止。迁移目录前先从原目录执行下方卸载步骤，保留原文件。
 
-```
-== DSH HUD 安装 ==
-node: C:\Program Files\nodejs\node.exe
-已写入开机自启：C:\Users\你\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Startup\dsh-hud-start.vbs
-服务已启动：rss=48MB
-
-接下来设置壁纸：
-  1) 安装 Lively Wallpaper：winget install --id rocksdanister.LivelyWallpaper
-  2) Lively -> 添加壁纸 -> URL -> http://127.0.0.1:7788/wall
-     （或使用 dsh-hud\wall-proj 作为壁纸工程）
-  3) 想换屏幕：Lively.exe setwp --file "<Lively库路径>" --monitor <编号>
-
-预览：http://127.0.0.1:7788/
-```
-
-看到 `服务已启动` 就成功了。这个脚本只做 4 件事：
-
-1. 检查 Node 与 `haloflux` 是否齐全
-2. 写入开机自启（路径取自当前解压位置；之后挪目录需要重跑一次）
-3. 启动后台服务
-4. 打印接下来的壁纸设置步骤
-
-**它不会**自动安装 Lively，**也不会**自动选屏。
-
----
+原地更新时执行 `powershell -NoProfile -ExecutionPolicy Bypass -File dsh-hud\stack.ps1`，然后确认服务和页面版本。若旧页面仍在运行，请在 Lively 中只重开对应壁纸。Lively 是否随登录启动由你在宿主内设置。
 
 ## 第 4 步 · 接到桌面壁纸上
 
@@ -137,37 +113,13 @@ Lively → 添加壁纸 → URL / 网页 → 填：http://127.0.0.1:7788/wall
 Invoke-RestMethod http://127.0.0.1:7788/stats
 ```
 
-正常会返回类似：
-
-```
-rssMB       : 48
-sessions    : 3
-clients     : 1
-pageFps     : 26.2
-```
-
-再打开 <http://127.0.0.1:7788/> —— 能看到光环和底部面板，就是全好了。
-
-重启电脑后想复查，跑这个（共 7 项检查）：
+检查 service 是否为 dsh-hud，version 与 pageVer 是否匹配。打开壁纸后等待约 10 秒，确认 clients 和 sampleAt。canvasFps（兼容字段 pageFps）表示画布每秒完成的绘制次数，cardFps 表示标题卡更新频率。采样来自最后上报的页面，刷新时间约 5 秒。页面断开后旧值可能保留，请先看 sampleAt。两项均不代表平板实际接收帧率。
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File dsh-hud\verify-after-reboot.ps1
 ```
 
-**全部 `[ OK ]` 的样例：**
-
-```
-[ OK ] startup launcher            C:\Users\你\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Startup\dsh-hud-start.vbs
-[ OK ] port 7788 listening         yes
-[ OK ] /stats responds             rss=48MB clients=1
-[ OK ] /wall renders               151234 bytes
-[ OK ] Lively running              pid=12345
-[ OK ] wallpaper = HALOFLUX        ...\Lively Wallpaper\WallpaperLayout.json
-[ OK ] server node process         pid=23456
-RESULT: all checks passed — wallpaper stack survived reboot.
-```
-
----
+此检查验证登录项、守护、端口及页面心跳，浏览器预览也能产生心跳。请另行核实目标屏幕。
 
 ## 出问题了？先看这 3 个
 
@@ -193,8 +145,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File dsh-hud\stack.ps1
 
 普通显示器请在 Lively 里手动选屏。自动恢复仅适用于一台非主屏的 spacedesk 显示器，且 Lively 采用每屏独立壁纸模式。平板未连接、设备不明确或目标已有壁纸时会跳过。
 
-1. 使用默认路径安装 Lively 桌面版和 PowerShell 7（可运行 `winget install --id Microsoft.PowerShell`）。脚本也能识别 Codex 随附的兼容运行时。
-2. 确认壁纸工程在 `%LOCALAPPDATA%\Lively Wallpaper\Library\wallpapers\dshhaloflux.001` 下且含有 `LivelyInfo.json`。若导入后目录不同，请将 `dsh-hud\fix-wallpaper-screen.ps1` 内的默认库路径改为实际路径。
+1. 安装兼容的 Lively 桌面版和 PowerShell 7（`winget install --id Microsoft.PowerShell`），启动 Lively。普通 URL 壁纸不需要平板监听。
+2. 导入 wall-proj 工程。脚本读取 Lively 的 WallpaperDir，在 wallpapers 下查找唯一的 HALOFLUX · DSH LIVE 项目。未找到或存在重复时不切换。可用 fix-wallpaper-screen.ps1 的 -Library 指定本次检查的工程目录。
 3. 保存工作并重新登录 Windows，让启动项加载新版监听。也可以在仓库根目录执行以下只读检查。
 
 ```powershell
@@ -213,8 +165,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File dsh-hud\fix-wallpaper-screen
 | 画面卡顿 | 后台资源紧张 | 调 `bridge.js` 的 `devicePixelRatio` / `LOAD` / `quality`（见下） |
 | 中文显示成方块 | 缺字体 | 装 MiSans，或改 `bridge.js` 字体栈 |
 | 没有声音 | 正常：壁纸自带 BGM 已硬静音 | 播放器面板控制的是系统音乐软件 |
-| 重启后全没了 | 项目目录被移动/删除 | 重新跑一次 `install.ps1`（会重写自启路径） |
-| 卡片没有标题 | Node 版本低于 22（`node:sqlite` 不可用） | 升级到 Node 22 LTS 或更新 |
+| 重启后全没了 | 项目目录被移动/删除 | 核对旧启动项后重新安装 |
+| 卡片没有标题 | Node 版本低于 22（`node:sqlite` 不可用） | 升级到 Node 24 LTS |
 
 ---
 
@@ -231,15 +183,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File dsh-hud\install-codex-hooks.
 然后打开 Codex 桌面版 **设置 → Hooks**，信任 dsh-hud 的条目（只需一次）。
 回滚：加 `-Uninstall` 参数，`hooks.json` 会自动备份。
 
-### 想让它优先显示在某块屏
-
-```powershell
-# 看当前映射（PowerShell 用 Get-Content，不要用 cmd 的 type）
-Get-Content "$env:LOCALAPPDATA\Lively Wallpaper\WallpaperLayout.json"
-
-# 手动指定第 3 块屏
-& "C:\Program Files\Lively Wallpaper\Lively.exe" setwp --file "$env:LOCALAPPDATA\Lively Wallpaper\Library\wallpapers\dshhaloflux.001" --monitor 3
-```
+普通显示器请在 Lively 中手动选屏。平板重连流程见上方。
 
 ### 画面卡顿
 
@@ -250,45 +194,22 @@ Get-Content "$env:LOCALAPPDATA\Lively Wallpaper\WallpaperLayout.json"
 | `devicePixelRatio` | `0.95` | `0.8` / `0.7` | 渲染分辨率倍率（约在文件后半段，搜 `Object.defineProperty(window, 'devicePixelRatio'`） |
 | `LOAD` | `0.45` | `0.3` | 壁纸模式的整体负载（搜 `const LOAD`） |
 | `quality` 上限 | `0.6` | `0.45` | 壁纸模式的细节上限（搜 `quality = Math.min`） |
-| 帧节奏 | `20 + 40·(1-AC)^1.6` ms | 把 `40` 调大 | 空闲降频、活跃升频（搜 `Math.pow(1 - AC`） |
+| 帧节奏 | `32 + 40·(1-AC)^1.6` ms | 把 `40` 调大 | 空闲降频、活跃升频（搜 `Math.pow(1 - AC`） |
 
 ---
 
-## 卸载干净
+## 停用与卸载
 
-### 方式一：立即卸载（不重启）
+在项目根目录执行。先检查预览输出，只处理当前登录会话中来自本目录的进程。未被识别的旧安装需人工确认，不要按脚本文件名批量结束进程。
 
 ```powershell
-# 1) 删掉开机自启（下次登录不再拉起）
-Remove-Item "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Startup\dsh-hud-start.vbs" -Force -ErrorAction SilentlyContinue
-
-# 2) 停掉守护进程（否则它 10 秒内会把 node 拉回来）
-Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" |
-  Where-Object { $_.ProcessId -ne $PID -and $_.CommandLine -match '-File.*daemon\.ps1' } |
-  ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
-
-# 3) 停掉 node 数据服务
-Get-CimInstance Win32_Process -Filter "Name='node.exe'" |
-  Where-Object { $_.CommandLine -match 'server\.mjs' } |
-  ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
-
-# 4) 删除项目目录（替换成你自己的解压路径）
-Remove-Item 'D:\Apps\dsh-hud' -Recurse -Force
+powershell -NoProfile -ExecutionPolicy Bypass -File dsh-hud\stack.ps1 -Uninstall -WhatIf
+# 仅安装过可选 Hooks 时执行下一行
+powershell -NoProfile -ExecutionPolicy Bypass -File dsh-hud\install-codex-hooks.ps1 -Uninstall
+powershell -NoProfile -ExecutionPolicy Bypass -File dsh-hud\stack.ps1 -Uninstall
 ```
 
-> 第 2 步里的 `$_.ProcessId -ne $PID` 是防止脚本误杀自己，别删。
-
-### 方式二：重启后卸载（最省事）
-
-1. 先删掉开机自启（上面第 1 条）
-2. 重启电脑
-3. 删除项目目录
-4. 打开 Lively，右键 `HALOFLUX · DSH LIVE` 壁纸 → **删除**
-   （或删除 `%LOCALAPPDATA%\Lively Wallpaper\Library\wallpapers\dshhaloflux.001`）
-
-**不会**残留系统服务、注册表项或计划任务。
-
----
+仅临时停用可替换为 -StopOnly。卸载保留项目文件和 Lively 内的壁纸，请在宿主中手动移除指定壁纸并确认备份。Hooks 回滚只匹配本项目当前命令，Node 路径变化或自定义混合组需自行核对。
 
 ## 依赖清单（完整版）
 
@@ -297,7 +218,7 @@ Remove-Item 'D:\Apps\dsh-hud' -Recurse -Force
 | 依赖 | 用途 | 安装方式 | 是否自带 |
 |---|---|---|---|
 | Windows 10/11 x64 | 运行平台 | — | — |
-| **Node.js ≥ 22 LTS** | 数据服务 / 静态托管 / SSE / 多平台会话标题 | `winget install OpenJS.NodeJS.LTS` | ❌ |
+| **Node.js 24 LTS（推荐）** | 数据服务 / 静态托管 / SSE / 多平台会话标题 | `winget install OpenJS.NodeJS.LTS` | ❌ |
 | PowerShell 5.1 | 媒体控制、ChatGPT 读取、脚本运行 | 系统自带 | ✅ |
 | **Lively Wallpaper** | 把页面变成桌面壁纸 | `winget install --id rocksdanister.LivelyWallpaper` | ❌ |
 | Edge WebView2 Runtime | Lively 渲染网页壁纸 | 随 Lively / Windows 自动装 | ❌ 一般已有 |
@@ -341,18 +262,16 @@ Remove-Item 'D:\Apps\dsh-hud' -Recurse -Force
 ## 后台结构
 
 ```
-登录
- └→ %Startup%\dsh-hud-start.vbs            （无窗口）
-     └→ powershell -File dsh-hud\start.ps1  （一次性：启动平板监听 / 确保守护）
-         └→ conhost --headless powershell -File dsh-hud\daemon.ps1
-             └→ 单实例守护：7788 掉线 → 隐藏启动 node server.mjs（3–10 秒自愈）
+登录 → dsh-hud-start.vbs → start.ps1
+    ├─ daemon.ps1 → node server.mjs（仅守护本项目的数据服务）
+    └─ unlock-reload.ps1 → 平板监听（可选，等待 Lively 和 spacedesk）
 ```
 
 | 想干什么 | 命令 |
 |---|---|
 | 壁纸没了 | 双击 `dsh-hud\recover-wallpaper.cmd` |
 | 后台彻底重来 | `powershell -File dsh-hud\stack.ps1` |
-| 检查是不是单实例 | `powershell -File dsh-hud\stack.ps1` → 输出 `daemon=1 node=1` |
+| 检查服务 | `powershell -NoProfile -ExecutionPolicy Bypass -File dsh-hud\verify-after-reboot.ps1` |
 
 > 全程无窗口；**不要**从 DSH 命令里运行 `daemon.ps1`（会被 DSH 当作子进程杀掉）。
 
@@ -371,3 +290,18 @@ Remove-Item 'D:\Apps\dsh-hud' -Recurse -Force
 
 遇到文档没写到的问题，开 [Issue](https://github.com/ACyCar1o/dsh-hud-haloflux/issues)，
 或看 [CHANGELOG.md](CHANGELOG.md) 了解最近改动。
+
+<a id="data-paths"></a>
+
+## 自定义数据目录 / Custom data folders
+
+默认无需设置。若迁移过数据，在 Windows 用户环境变量中填入对应的绝对路径，重新登录后生效。留空或使用相对路径时，HUD 读取默认目录。只影响读取，不搬移文件。
+
+| 变量 / Variable | 默认目录 / Default |
+|---|---|
+| HUD_DSH_HOME | ~/.dsh |
+| CODEX_HOME | ~/.codex |
+| HUD_WORKBUDDY_HOME | ~/.workbuddy |
+| CLAUDE_CONFIG_DIR | ~/.claude |
+
+Use absolute paths to the application data roots, not their sessions subfolders. CODEX_HOME 和 CLAUDE_CONFIG_DIR 也可能影响原应用，请沿用原应用的设置。

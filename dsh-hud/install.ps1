@@ -30,13 +30,10 @@ $halo = Join-Path $root 'haloflux'
 
 Write-Host '== DSH HUD 安装 ==' -ForegroundColor Cyan
 
-$node = Get-Command node -ErrorAction SilentlyContinue
-if (-not $node) {
-  Write-Host '找不到 node。请先安装 Node.js 20+：https://nodejs.org' -ForegroundColor Red
-  exit 1
-}
-Write-Host "node: $($node.Source)"
-
+. (Join-Path $here 'hud-runtime.ps1')
+Test-HudNode
+$owner=Get-HudListener
+if($owner){Write-Host "已有本项目服务 pid=$owner，更新后请运行 stack.ps1。"}
 if (-not (Test-Path (Join-Path $halo 'lab.html'))) {
   Write-Host '缺少 haloflux 目录。请保持 dsh-hud 与 haloflux 在同一个父目录下。' -ForegroundColor Red
   exit 1
@@ -44,25 +41,25 @@ if (-not (Test-Path (Join-Path $halo 'lab.html'))) {
 
 $startup = [Environment]::GetFolderPath('Startup')
 $vbsPath = Join-Path $startup 'dsh-hud-start.vbs'
-$vbs = @"
-' DSH HUD auto start at logon
-Option Explicit
-Dim sh
-Set sh = CreateObject("WScript.Shell")
-sh.Run "powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File ""$here\start.ps1""", 0, False
-"@
-Set-Content -Path $vbsPath -Value $vbs -Encoding ASCII
+if((Test-Path -LiteralPath $vbsPath) -and !(Test-HudLauncher $vbsPath)){
+  throw '已有其他位置的启动项，请先确认旧安装路径。'
+}
+$vbs=New-HudLauncher $here
+Set-Content -LiteralPath $vbsPath -Value $vbs -Encoding Unicode
 Write-Host "已写入开机自启：$vbsPath"
 
 Start-Detached -File 'wscript.exe' -Arguments ('"' + $vbsPath + '"') | Out-Null
-Start-Sleep -Seconds 4
-
-try {
-  $s = Invoke-RestMethod 'http://127.0.0.1:7788/stats' -TimeoutSec 6
-  Write-Host "服务已启动：rss=$($s.rssMB)MB" -ForegroundColor Green
-} catch {
-  Write-Host '服务未响应。请单独运行 dsh-hud\start.ps1 查看报错。' -ForegroundColor Yellow
+$ready=$false
+for($i=0;$i -lt 25;$i++){
+  Start-Sleep 1
+  try { $s=Invoke-RestMethod 'http://127.0.0.1:7788/stats' -TimeoutSec 2 } catch { continue }
+  if($s.service -eq 'dsh-hud' -and $s.pid -in @(Get-HudListener)){
+    $ready=$true
+    break
+  }
 }
+if(!$ready){throw '未确认本项目服务，请检查端口、版本和 server.log。'}
+Write-Host "服务已启动：v$($s.version) rss=$($s.rssMB)MB" -ForegroundColor Green
 
 Write-Host ''
 Write-Host '接下来设置壁纸：' -ForegroundColor Cyan

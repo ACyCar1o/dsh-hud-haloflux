@@ -4,12 +4,12 @@
 
 import { readdirSync, statSync, openSync, readSync, closeSync, readFileSync } from 'node:fs';
 import { join, basename } from 'node:path';
-import { homedir } from 'node:os';
+import { codexHome, buddyHome, claudeHome } from './data-paths.mjs';
 
 let DatabaseSync = null;
 try { ({ DatabaseSync } = await import('node:sqlite')); } catch (e) {}
 
-const HOME = homedir();
+
 const ACTIVE_MS = 45 * 1000;        // 45 秒内有写入算“活跃”（停止后更快安静）
 const RECENT_MS = 30 * 60 * 1000;   // 30 分钟内出现过才算“最近用过”
 
@@ -97,7 +97,7 @@ function codexMeta(rolloutPath, now) {
     if (mm) model = mm[1];
   } catch (e) {}
   try {
-    const idx = readFileSync(join(HOME, '.codex', 'session_index.jsonl'), 'utf8');
+    const idx = readFileSync(join(codexHome, 'session_index.jsonl'), 'utf8');
     const lines = idx.split('\n').filter(Boolean);
     let best = null;
     for (const ln of lines) {
@@ -115,7 +115,7 @@ function codexMeta(rolloutPath, now) {
 }
 
 function probeCodex(now) {
-  const root = join(HOME, '.codex', 'sessions');
+  const root = join(codexHome, 'sessions');
   const f = newestFile(root, (n) => n.startsWith('rollout-') && n.endsWith('.jsonl'));
   if (!f) return { id: 'codex', name: 'Codex', color: COLORS.codex, state: '未运行', detail: '', active: false, at: 0 };
   const ago = now - f.mtimeMs;
@@ -158,11 +158,11 @@ function workbuddySession(now) {
   let data = null;
   try {
     if (DatabaseSync) {
-      const dbPath = join(HOME, '.workbuddy', 'workbuddy.db');
+      const dbPath = join(buddyHome, 'workbuddy.db');
       const db = new DatabaseSync(dbPath, { readOnly: true });
       try {
         let row = null;
-        const activeFile = newestFile(join(HOME, '.workbuddy', 'sessions'), (n) => n.endsWith('.json'), 2);
+        const activeFile = newestFile(join(buddyHome, 'sessions'), (n) => n.endsWith('.json'), 2);
         if (activeFile) {
           try {
             const j = JSON.parse(readFileSync(activeFile.path, 'utf8'));
@@ -178,7 +178,7 @@ function workbuddySession(now) {
   return data;
 }
 function probeWorkBuddy(now) {
-  const root = join(HOME, '.workbuddy', 'projects');
+  const root = join(buddyHome, 'projects');
   const f = newestFile(root, (n) => n.endsWith('.jsonl'), 3);
   if (!f) return { id: 'workbuddy', name: 'WorkBuddy', color: COLORS.workbuddy, state: '未运行', detail: '', active: false, at: 0 };
   const ago = now - f.mtimeMs;
@@ -217,7 +217,7 @@ function probeWorkBuddy(now) {
 
 /* ---------------- Claude Code ---------------- */
 function probeClaude(now) {
-  const root = join(HOME, '.claude', 'projects');
+  const root = join(claudeHome, 'projects');
   const f = newestFile(root, (n) => n.endsWith('.jsonl'), 2);
   if (!f) return { id: 'claude', name: 'Claude Code', color: COLORS.claude, state: '未安装', detail: '', active: false, at: 0 };
   const ago = now - f.mtimeMs;

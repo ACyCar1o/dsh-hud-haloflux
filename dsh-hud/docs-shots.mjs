@@ -15,7 +15,7 @@ import { dirname, join } from 'node:path';
 const PORT = Number(process.env.CDP_PORT || 9990);
 const SERVER = process.env.HUD_URL || 'http://127.0.0.1:7788';
 const ROOT = dirname(fileURLToPath(import.meta.url));
-const OUT = join(ROOT, '..', 'dsh-hud-haloflux', 'docs', 'screenshots');
+const OUT = join(ROOT, '..', 'docs', 'screenshots');
 const FRAMES = join(ROOT, 'shots', 'doc-frames3');
 
 const DEMO_SYS = { type: 'sysinfo', cpu: 23, gpu: 20, ramTotal: 65400, ramAvail: 33500 };

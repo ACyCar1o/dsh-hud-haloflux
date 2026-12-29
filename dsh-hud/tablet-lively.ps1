@@ -53,12 +53,34 @@ function Get-Target($tablet,$screens,$mode) {
   })
   if ($match.Count -eq 1) { return $match[0] }
 }
-$l='C:\Program Files\Lively Wallpaper'
-foreach ($n in 'Google.Protobuf','Grpc.Core.Api','GrpcDotNetNamedPipes','Lively.Grpc.Common') {
-  [void][Reflection.Assembly]::LoadFrom("$l\$n.dll")
+function Find-HudLibrary {
+  if ($Library -and $Library -ne 'auto') { return $Library }
+  $base=Join-Path $env:LOCALAPPDATA 'Lively Wallpaper'
+  $settings=Get-Content -LiteralPath (Join-Path $base 'Settings.json') -Raw | ConvertFrom-Json
+  $root=$settings.WallpaperDir
+  if (!$root) { $root=Join-Path $base 'Library' }
+  $hits=@(foreach ($dir in Get-ChildItem -LiteralPath (Join-Path $root 'wallpapers') -Directory) {
+    try {
+      $meta=Get-Content -LiteralPath (Join-Path $dir.FullName 'LivelyInfo.json') -Raw | ConvertFrom-Json
+      if ($meta.Title -ne 'HALOFLUX · DSH LIVE' -or $meta.FileName -ne 'index.html') {continue}
+      $html=Get-Content -LiteralPath (Join-Path $dir.FullName 'index.html') -Raw
+      if ($html.Contains('127.0.0.1:7788')) { $dir.FullName }
+    } catch { continue }
+  })
+  if ($hits.Count -ne 1) { throw "Expected one imported HALOFLUX project, found $($hits.Count). Use -Library to select one." }
+  return $hits[0]
 }
-$empty=[Google.Protobuf.WellKnownTypes.Empty]::new()
-$ct=[Threading.CancellationToken]::None
+function Initialize-LivelyApi {
+  if ($script:empty) { return }
+  $hosts=@(Get-Process Lively -ErrorAction Stop | Where-Object SessionId -eq (Get-Process -Id $PID).SessionId)
+  if ($hosts.Count -ne 1 -or !$hosts[0].Path) {throw 'Cannot identify Lively host'}
+  $dir=Split-Path -Parent $hosts[0].Path
+  foreach ($n in 'Google.Protobuf','Grpc.Core.Api','GrpcDotNetNamedPipes','Lively.Grpc.Common') {
+    [void][Reflection.Assembly]::LoadFrom((Join-Path $dir "$n.dll"))
+  }
+  $script:ct=[Threading.CancellationToken]::None
+  $script:empty=[Google.Protobuf.WellKnownTypes.Empty]::new()
+}
 function Get-ConfirmedTarget {
   $mode=(Get-Content "$env:LOCALAPPDATA\Lively Wallpaper\Settings.json" -Raw | ConvertFrom-Json).WallpaperArrangement
   $screens=$disp.GetScreens($empty,$null,[datetime]::UtcNow.AddSeconds(4),$ct).Screens
@@ -69,6 +91,7 @@ function Restore-Tablet($expected) {
   try {
     if (!$guard.WaitOne(0)) { return $false }
     try {
+      Initialize-LivelyApi
       $ch=[GrpcDotNetNamedPipes.NamedPipeChannel]::new('.',"Grpc_LIVELY:DESKTOPWALLPAPERSYSTEM$env:USERNAME")
       $disp=[Lively.Grpc.Common.Proto.Display.DisplayService+DisplayServiceClient]::new($ch)
       $desk=[Lively.Grpc.Common.Proto.Desktop.DesktopService+DesktopServiceClient]::new($ch)
@@ -84,10 +107,11 @@ function Restore-Tablet($expected) {
           }
         }
       } finally { $call.Dispose() }
-      if (!(Test-Path (Join-Path $Library 'LivelyInfo.json'))) { throw 'Missing wallpaper library' }
+      $project=Find-HudLibrary
+      if (!(Test-Path -LiteralPath (Join-Path $project 'LivelyInfo.json'))) { throw 'Missing wallpaper library' }
       if ((Get-ConfirmedTarget).DeviceId -ne $expected) { return $false }
       $req=[Lively.Grpc.Common.Proto.Desktop.SetWallpaperRequest]::new()
-      $req.LivelyInfoPath=$Library
+      $req.LivelyInfoPath=$project
       $req.MonitorId=$expected
       $req.Type=[Lively.Grpc.Common.Proto.Desktop.LibraryItemCategory]::Ready
       Write-TabletLog "Restore target $($target.DeviceName) id=$expected dryRun=$DryRun"
@@ -98,6 +122,7 @@ function Restore-Tablet($expected) {
     } finally { $guard.ReleaseMutex() }
   } finally { $guard.Dispose() }
 }
+if ($DryRun) { Write-TabletLog ("Library: " + (Find-HudLibrary)) }
 if ($Watch) {
   $single=[Threading.Mutex]::new($false,'Local\DSH_HUD_TabletWatch')
   if (!$single.WaitOne(0)) { return }
@@ -114,7 +139,7 @@ do {
       $last=""
     }
     $tablet=Get-Tablet
-    $proc=Get-Process Lively -ErrorAction SilentlyContinue | Select-Object -First 1
+    $proc=Get-Process Lively -ErrorAction SilentlyContinue | Where-Object SessionId -eq (Get-Process -Id $PID).SessionId | Select-Object -First 1
     $key=if ($tablet -and $proc) { "$($tablet.Id)/$($tablet.Name)/$($proc.Id)" } else { '' }
     if ($key -ne $last) {
       $last=$key; $attempts=0

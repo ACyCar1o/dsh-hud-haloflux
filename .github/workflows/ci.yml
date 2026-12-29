@@ -17,7 +17,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: "24"
 
       - name: Node syntax check (.mjs)
         shell: pwsh
@@ -80,3 +80,14 @@ jobs:
             if (-not $j.Title -and -not $j.name) { Write-Host "::error file=$name::missing title"; $bad = 1 }
           }
           if ($bad -ne 0) { exit 1 }
+
+      - name: HUD runtime regression tests
+        shell: pwsh
+        run: |
+          node --check dsh-hud/bridge.js
+          if ($LASTEXITCODE) { exit 1 }
+          node --test tests/hud.test.mjs
+          if ($LASTEXITCODE) { exit 1 }
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests/runtime.ps1
+          if ($LASTEXITCODE) { exit 1 }
+          pwsh -NoProfile -File tests/runtime.ps1

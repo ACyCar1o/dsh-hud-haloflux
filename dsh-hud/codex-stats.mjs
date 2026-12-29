@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import {join} from 'node:path';
-import {homedir} from 'node:os';
-const root=join(homedir(),'.codex'), cache=new Map();
+import { codexHome } from './data-paths.mjs';
+const root=codexHome, cache=new Map();
 let last, stamp=0, refresh, day='';
 function list(dir,out=[],depth=0){
  if(depth>4)return out;
@@ -10,6 +10,43 @@ function list(dir,out=[],depth=0){
   if(f.isDirectory())list(path,out,depth+1);
   else if(/^rollout-.*\.jsonl$/.test(f.name)&&f.isFile())out.push(path);
  }return out;
+}
+// Keep the file catalogue between polls. Still stat known files so resumed
+// sessions in older directories are picked up, even after a missed event.
+const sessionDir=join(root,'sessions');
+let catalogue=[], scanAt=0, dirty=true, watcher;
+function sessionFiles(){
+ if(!watcher){
+  try{
+   watcher=fs.watch(sessionDir,{recursive:true,persistent:false},(kind,file)=>{
+    if(kind==='rename'||!file)dirty=true;
+   });
+   watcher.on('error',()=>{watcher?.close();watcher=null;dirty=true});
+  }catch{} // No recursive watch support: fall back to the original scan.
+ }
+ if(dirty||!watcher||Date.now()-scanAt>=30000){
+  catalogue=list(sessionDir);
+  const active=new Set(catalogue);
+  for(const path of cache.keys())if(!active.has(path))cache.delete(path);
+  dirty=false; scanAt=Date.now();
+ }
+ return catalogue;
+}
+let indexKey='', indexTitles=new Map();
+function getTitles(){
+ const path=join(root,'session_index.jsonl');
+ try{
+  const stat=fs.statSync(path);
+  const key=[stat.ino,stat.size,stat.mtimeMs].join(':');
+  if(indexKey!==key){
+   const next=new Map();
+   for(const line of fs.readFileSync(path,'utf8').split('\n')){
+    try{const x=JSON.parse(line);if(x.thread_name)next.set(x.id,x.thread_name)}catch{}
+   }
+   indexTitles=next;indexKey=key;
+  }
+  return indexTitles;
+ }catch{return new Map()}
 }
 async function read(path,size,start){
  let x=cache.get(path);
@@ -41,9 +78,9 @@ async function read(path,size,start){
 async function update(){
  const start=new Date().setHours(0,0,0,0);
  if(day!==start){cache.clear();day=start}
- const groups=new Map(), titles=new Map();
+ const groups=new Map();
  let missed=0;
- for(const path of list(join(root,'sessions'))){
+ for(const path of sessionFiles()){
   try{
    const st=fs.statSync(path);if(st.mtimeMs<start||!st.size)continue;
    await read(path,st.size,start);
@@ -53,9 +90,7 @@ async function update(){
    g.events=g.events.concat(x.events);groups.set(x.id,g);
   }catch{missed++}
  }
- try{for(const line of fs.readFileSync(join(root,'session_index.jsonl'),'utf8').split('\n')){
-  try{let x=JSON.parse(line);if(groups.has(x.id)&&x.thread_name)titles.set(x.id,x.thread_name)}catch{}
- }}catch{}
+ const titles=getTitles();
  let db;
  try{const {DatabaseSync}=await import('node:sqlite');db=new DatabaseSync(join(root,'state_5.sqlite'),{readOnly:true})}catch{}
  const total={tokens:0,input:0,cached:0,output:0,reasoning:0,tools:0,turns:0,samples:0},sessions=[],recent=[],seen=new Set();
