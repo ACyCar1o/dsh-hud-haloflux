@@ -7,48 +7,41 @@
 ![License](https://img.shields.io/badge/license-PolyForm%20NC%20%2B%20MIT-lightgrey)
 ![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11-0078D4)
 
-把 [HALOFLUX](https://github.com/Ryder191/haloflux)（单文件 Canvas 科幻可视化）接到本机 **DeepSeek Harness** 的真实会话数据上：
-轮盘转速、光束爆发、面板数字都由真实事件驱动，空闲时待命慢速、干活时爆发。
+[下载 v1.31.0](https://github.com/ACyCar1o/dsh-hud-haloflux/releases/tag/v1.31.0) · [安装指南](INSTALL.md) · [更新日志](CHANGELOG.md)
 
-同时把**本机播放器**（QQ 音乐 / Spotify…）以及 **Codex / WorkBuddy / Claude Code / ChatGPT**
-的状态接进同一画面，最终作为 **Lively Wallpaper** 的桌面壁纸常驻。
+**共振 RESONANCE** 把 DeepSeek Harness 和 Codex 放在同一张动态壁纸上。顶部每组数字左蓝右绿，左边看 DeepSeek，右边看 Codex。今天用了多少 Token、缓存命中率多少、调用了几次工具，一眼就能对照。
+
+[HALOFLUX](https://github.com/Ryder191/haloflux) 光环随会话活动改变转速。下方可以查看最近调用、DeepSeek 账本和 Codex 额度。桌面会显示会话标题，分享屏幕前请注意隐私。下方截图和无声 GIF 均使用演示数据。
 
 > ⚠️ HALOFLUX 采用 **PolyForm Noncommercial** 许可：**仅限个人非商业使用**，详见 [NOTICE.md](NOTICE.md)。
 > 署名默认不在画面上显示（`bridge.js` 的 `SHOW_CREDIT = true` 可重新打开）；完整版权信息见 `NOTICE.md` / `LICENSE`。
 
-![整体画面](docs/screenshots/overview-3.png)
+![整体画面](docs/screenshots/overview-131.png)
 
-*真实运行画面：光环随 DSH 会话事件加速、光束爆发；右上角为多平台标题卡（模型名 + 当前会话，跟随光环并连线）；底部「现在任务」带 `CPU · GPU · 内存` 状态行，
-右下「其他 AI」同时显示 Codex / WorkBuddy / Claude Code / ChatGPT 的身份色与状态。*
+![会话活动与光环联动](docs/screenshots/demo-131.gif)
 
-![工具运行时的联动](docs/screenshots/demo-3.gif)
-
-*连续运行时的动图：光束持续爆发、环带加速、标题卡按最近活动排序；30 分钟无对话后开始淡出。*
+**平板重连** · Lively 使用按屏幕独立设置时，单台 spacedesk 副屏重新连接后可自动恢复空白壁纸。已有壁纸保持原样，平板离线时不回退到主屏。需要 PowerShell 7、兼容的 Lively 桌面版和匹配的壁纸库路径，详见[安装指南](INSTALL.md)。
 
 ## 特性
 
 - **真实数据驱动**：事件速率 → 转速；每次工具调用 → 一次真实光束爆发；报错 → 闪光变密
-- **多 AI 同屏**：「其他 AI」面板显示 Codex / WorkBuddy / Claude Code / ChatGPT 的身份色与实时状态
 - **多平台标题卡堆叠**：每个活跃来源一张浮动标题卡，跟随光环移动；谁最近操作谁浮到最前（全亮原尺寸），其余逐层缩小、下移、压暗；圆点到卡片有连线；会话开始/窗口出现即出现；未对话 30 分钟后开始淡出，10 分钟后消失（有对话即重置计时）
-- **人话面板**：现在任务 / 进度 / 工具调用 / 会话工作台 / 今日之最 / 其他 AI / 事件速率 / 工具分布
 - **用量费用**：今日 tokens、花费、余额、缓存命中、峰谷剩余（读 `dsh-cost-meter` 账本）
-- **机器状态**：CPU / GPU / 内存占用直接读 Lively 宿主 API（每秒刷新，零额外开销）
+- **机器状态**：CPU / GPU / 内存占用直接读 Lively 宿主 API（每秒刷新）
 - **本地播放器**：读取系统媒体会话，可上一首 / 播放暂停 / 下一首，面板可收起
-- **自动选屏**：优先 iPad（spacedesk 虚拟屏），否则主屏；插拔显示器不用手动改编号
-- **隐私友好**：面板上的绝对路径只显示末两段（截图可分享）
-- **空闲休眠**：60 秒无数据自动停渲染；Lively 暂停时同样停
+- **隐私友好**：面板上的绝对路径只显示末两段（分享前仍需检查会话标题）
+- **空闲待机**：会话安静时降低光环转速
 - **静默后台**：开机零窗口（`conhost --headless` + 单实例守护），node 掉线 3–10 秒自愈
 
-![面板](docs/screenshots/panels-3.png)
+![面板](docs/screenshots/panels-131.png)
 
-*底部两行面板：现在任务（含机器状态）/ 工具调用 / 事件速率 / 工具分布 +
-进度 / 用量 · 费用 / 会话工作台 / 今日之最 / 其他 AI。*
+*按来源查看会话、工具调用、费用和额度。缺失的统计项以短横线表示。*
 
-![圆环数据带](docs/screenshots/ring-3.png)
+![圆环数据带](docs/screenshots/ring-131.png)
 
-*光环特写：环上数据卡来自真实 token 与工具事件，路径已脱敏。*
+*光环特写，使用模拟工具活动。*
 
-![本地播放器](docs/screenshots/player-3.png)
+![本地播放器](docs/screenshots/player-131.png)
 
 *本地播放器：读取 Windows 媒体会话（QQ 音乐 / Spotify 等），可上一首 / 播放暂停 / 下一首。*
 
@@ -90,7 +83,7 @@ DSH 在 Windows 上会把**每条命令的整棵进程树**塞进一个 `KILL_ON
 ## 快速开始
 
 ```powershell
-# 1. 装 Node.js 20+（只需要它，服务端零第三方依赖）
+# 1. 装 Node.js 22+（只需要它，服务端零第三方依赖）
 winget install OpenJS.NodeJS.LTS
 
 # 2. 解压本项目，运行安装脚本（自动写开机自启 + 启动服务）
@@ -135,7 +128,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File dsh-hud\install-codex-hooks.
 | `dsh-hud/daemon.ps1` | 守护：node 掉线自动重启，日志写 `server.log` |
 | `dsh-hud/stack.ps1` | 维护：清理重复守护/node，重启一份干净的，并做自愈测试 |
 | `dsh-hud/recover-wallpaper.cmd` | 壁纸丢了双击恢复（重载 + 选屏 + 打开预览） |
-| `dsh-hud/start.ps1` | 一次性设置：选屏 + 解锁监听 + 确保守护在跑（不常驻） |
+| `dsh-hud/start.ps1` | 一次性设置：平板重连监听 + 确保守护在跑（不常驻） |
 
 > 不需要管理员权限、不需要计划任务；也不要从 DSH 命令里直接运行 `daemon.ps1`（它会被当成命令子进程）。
 
@@ -149,11 +142,11 @@ powershell -NoProfile -ExecutionPolicy Bypass -File dsh-hud\install-codex-hooks.
 | `dsh-hud/workbuddy-probe.ps1` | WorkBuddy OCR 备用探针（主路径走事件流，平时不运行） |
 | `dsh-hud/external.ps1` | ChatGPT 桌面版状态（UI Automation） |
 | `dsh-hud/media.ps1` | 系统媒体会话读写（上下曲/播放暂停） |
-| `dsh-hud/fix-wallpaper-screen.ps1` | 自动选择壁纸屏幕（spacedesk/iPad 优先，否则主屏） |
+| `dsh-hud/fix-wallpaper-screen.ps1` | 检查 spacedesk 平板并调用 tablet-lively.ps1 |
 | `dsh-hud/daemon.ps1` | 无窗口守护：node 掉线自动重启 |
 | `dsh-hud/stack.ps1` | 后台维护：清重复实例 + 重启 + 自愈测试 |
 | `dsh-hud/wall-proj/` | Lively / Wallpaper Engine 壁纸工程 |
-| `dsh-hud/install.ps1` | 一键安装（写开机自启 + 启动守护；选屏由守护进程在启动时处理） |
+| `dsh-hud/install.ps1` | 一键安装（写开机自启 + 启动守护） |
 | `dsh-hud/verify-after-reboot.ps1` | 重启后自检 |
 | `haloflux/` | HALOFLUX 原始视觉（未改动，服务端运行时注入 bridge） |
 | `CHANGELOG.md` | 每个版本修了什么 |

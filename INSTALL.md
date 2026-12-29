@@ -2,7 +2,7 @@
 
 **4 步，约 5–10 分钟**（含下载 Lively）。装完之后，桌面壁纸上会出现一个跟随 DSH 干活而变化的科幻光环。
 
-![整体画面](docs/screenshots/overview-3.png)
+![整体画面](docs/screenshots/overview-131.png)
 
 > 只看效果、先不装壁纸也行：第 3 步装完就能在浏览器打开 <http://127.0.0.1:7788/> 预览。
 > 图片路径是相对仓库根目录的；单独把本文件发给别人时，图片会显示不出来，这是正常的。
@@ -97,7 +97,7 @@ node: C:\Program Files\nodejs\node.exe
 3. 启动后台服务
 4. 打印接下来的壁纸设置步骤
 
-**它不会**自动安装 Lively，**也不会**自动选屏（选屏由守护进程在启动时处理）。
+**它不会**自动安装 Lively，**也不会**自动选屏。
 
 ---
 
@@ -189,14 +189,19 @@ RESULT: all checks passed — wallpaper stack survived reboot.
 powershell -NoProfile -ExecutionPolicy Bypass -File dsh-hud\stack.ps1
 ```
 
-### ③ 壁纸跑到别的显示器上了
+### ③ 可选功能 · spacedesk 平板重连
 
-Lively 的屏幕编号和 Windows 的「显示器 1/2/3」不是一回事，插拔显示器后会变。
+普通显示器请在 Lively 里手动选屏。自动恢复仅适用于一台非主屏的 spacedesk 显示器，且 Lively 采用每屏独立壁纸模式。平板未连接、设备不明确或目标已有壁纸时会跳过。
+
+1. 使用默认路径安装 Lively 桌面版和 PowerShell 7（可运行 `winget install --id Microsoft.PowerShell`）。脚本也能识别 Codex 随附的兼容运行时。
+2. 确认壁纸工程在 `%LOCALAPPDATA%\Lively Wallpaper\Library\wallpapers\dshhaloflux.001` 下且含有 `LivelyInfo.json`。若导入后目录不同，请将 `dsh-hud\fix-wallpaper-screen.ps1` 内的默认库路径改为实际路径。
+3. 保存工作并重新登录 Windows，让启动项加载新版监听。也可以在仓库根目录执行以下只读检查。
 
 ```powershell
-# 指定主屏（默认是优先 iPad / spacedesk 虚拟屏）
-powershell -NoProfile -ExecutionPolicy Bypass -File dsh-hud\fix-wallpaper-screen.ps1 -Prefer primary
+powershell -NoProfile -ExecutionPolicy Bypass -File dsh-hud\fix-wallpaper-screen.ps1 -DryRun
 ```
+
+查看 `dsh-hud\wallpaper-screen.log` 核对目标。监听通过 Lively 本地接口按设备 ID 匹配。若版本不兼容，请用 Lively 手动选屏。旧的 `-Prefer primary` 不再切换主屏。
 
 ### 全量问题表
 
@@ -204,7 +209,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File dsh-hud\fix-wallpaper-screen
 |---|---|---|
 | 壁纸黑屏 / 「等待 dsh-hud 服务」 | 数据服务没起来 | 双击 `recover-wallpaper.cmd`；看 `server.log` |
 | 退出 DSH 后壁纸消失 | 曾从 DSH 命令里启动常驻进程 | 用开机自启重启，或跑 `stack.ps1` |
-| 壁纸跑到别的显示器 | Lively 屏幕编号变了 | 用 `fix-wallpaper-screen.ps1 -Prefer primary` |
+| 壁纸跑到别的显示器 | Lively 屏幕编号变了 | 在 Lively 手动选屏，检查上方重连条件 |
 | 画面卡顿 | 后台资源紧张 | 调 `bridge.js` 的 `devicePixelRatio` / `LOAD` / `quality`（见下） |
 | 中文显示成方块 | 缺字体 | 装 MiSans，或改 `bridge.js` 字体栈 |
 | 没有声音 | 正常：壁纸自带 BGM 已硬静音 | 播放器面板控制的是系统音乐软件 |
@@ -338,7 +343,7 @@ Remove-Item 'D:\Apps\dsh-hud' -Recurse -Force
 ```
 登录
  └→ %Startup%\dsh-hud-start.vbs            （无窗口）
-     └→ powershell -File dsh-hud\start.ps1  （一次性：选屏 / 解锁监听 / 确保守护）
+     └→ powershell -File dsh-hud\start.ps1  （一次性：启动平板监听 / 确保守护）
          └→ conhost --headless powershell -File dsh-hud\daemon.ps1
              └→ 单实例守护：7788 掉线 → 隐藏启动 node server.mjs（3–10 秒自愈）
 ```

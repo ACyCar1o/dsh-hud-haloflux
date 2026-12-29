@@ -1,12 +1,20 @@
 # 更新日志（CHANGELOG）
 
-当前版本：**v1.30.6**（2026-11-18）
+当前版本：**v1.31.0**（2026-12-29）
 仓库：<https://github.com/ACyCar1o/dsh-hud-haloflux>
 
 > 版本号以仓库根目录 [`VERSION`](VERSION) 为准。
 > 升级方式：`git pull` 后重启后台（`dsh-hud\stack.ps1`），或直接覆盖解压 `DSH-HUD-portable.zip`。
 
 ---
+
+## v1.31.0 — 共振双源面板与平板重连（2026-12-29）
+
+- **共振 RESONANCE** 将 DeepSeek Harness 和 Codex 的 Token、缓存命中率和工具调用并列显示。新增本地会话统计、DeepSeek 账本和 Codex 额度面板。
+- **平板重连** 按设备 ID 匹配单台 spacedesk 副屏，空白时恢复 HALOFLUX。取消主屏回退、逐屏试放和解锁时的全局重载。
+- **预览** 更新中英文介绍、安装说明、四张截图和无声 GIF，均以演示数据渲染。
+
+升级前请备份本地改动。解压便携包后按安装指南运行安装脚本，重新登录 Windows。平板自动恢复需要 PowerShell 7、兼容的 Lively 桌面版及匹配的壁纸库目录。已验证设备识别和模拟重连，实体平板断开再连接尚未完整实测。
 
 ## v1.30.6 — 工程化：CI / EditorConfig / GitHub 模板（2026-11-18）
 

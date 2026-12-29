@@ -7,43 +7,39 @@
 ![License](https://img.shields.io/badge/license-PolyForm%20NC%20%2B%20MIT-lightgrey)
 ![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11-0078D4)
 
-Wires [HALOFLUX](https://github.com/Ryder191/haloflux) — a single-file Canvas sci-fi visualizer —
-to **DeepSeek Harness**'s real local session data. The ring's rotation speed, beam bursts and every
-number on screen are driven by actual events: idle when you are away, bursting when tools run.
+[Download v1.31.0](https://github.com/ACyCar1o/dsh-hud-haloflux/releases/tag/v1.31.0) · [Installation](INSTALL.md) · [Changes](CHANGELOG.md)
 
-The local music player (QQ Music / Spotify…) and the **ChatGPT desktop app** state are wired into the
-same frame, then the whole page is mounted as a **Lively Wallpaper** desktop wallpaper.
+**共振 RESONANCE** puts DeepSeek Harness and Codex on one desktop. Read the blue numbers on the left for DeepSeek and the green numbers on the right for Codex. Compare tokens, input, output, cache hits and tool calls without switching windows.
+
+The HALOFLUX ring responds to session activity. The lower panels show recent tools, the DeepSeek ledger and Codex quota when available. Session titles can appear on screen. The screenshots and silent GIF below use simulated sessions and usage data.
 
 > ⚠️ HALOFLUX is licensed under **PolyForm Noncommercial** — **personal, non-commercial use only**.
 > Details in [NOTICE.md](NOTICE.md). The on-screen credit is hidden by default; set `SHOW_CREDIT = true` in `bridge.js` to show it again.
 
-![Overview](docs/screenshots/overview-3.png)
+![Overview](docs/screenshots/overview-131.png)
 
-*Live view: the ring accelerates with real DSH session events; the stacked title cards (model + current session, following the ring with a leader line) sit top-right; the task panel shows a `CPU · GPU · RAM` line,
-and the bottom-right "Other AI" panel lists Codex / WorkBuddy / Claude Code / ChatGPT with identity colors.*
+![Live demo](docs/screenshots/demo-131.gif)
 
-![Live while tools run](docs/screenshots/demo-3.gif)
+**Tablet reconnect** · In Lively’s per-screen mode, one non-primary spacedesk display can recover an empty wallpaper slot. Other screens and existing wallpapers are left alone. Requires PowerShell 7, compatible Lively desktop IPC and the configured library folder. See [setup](INSTALL.md).
 
 ## Features
 
 - **Driven by real data** — event rate → ring speed; every tool call → a real beam burst; errors → denser flashes
 - **Idle standby** — after ~4 s without events the timeline drops to 10% speed instead of spinning forever
-- **Human-readable panels** — current task / progress / tool calls / session desk / today's best / ChatGPT / event rate / tool mix
 - **Usage & cost** — today's tokens, spend, balance, cache hit rate, peak/off-peak countdown (from the `dsh-cost-meter` ledger)
 - **Local music** — read and control the system media session; the player panel is collapsible
 - **Chinese UI** — MiSans for Chinese, JetBrains Mono for Latin/digits
 - **Wallpaper-ready** — Lively / Wallpaper Engine project with auto-reconnect when the service restarts
 
-![Panels](docs/screenshots/panels-3.png)
+![Panels](docs/screenshots/panels-131.png)
 
-*Bottom rows: current task (with machine status) / tool calls / event rate / tool mix +
-progress / usage & cost / session desk / today's best / other AI.*
+*Compare sessions, tool activity and quotas. Missing values appear as a dash.*
 
-![Ring data band](docs/screenshots/ring-3.png)
+![Ring data band](docs/screenshots/ring-131.png)
 
-*Ring close-up: card text comes from real token and tool events; paths are masked.*
+*Ring detail with sample activity.*
 
-![Local player](docs/screenshots/player-3.png)
+![Local player](docs/screenshots/player-131.png)
 
 *Local player: reads the Windows media session (QQ Music / Spotify, ...), with prev / play-pause / next.*
 
@@ -72,7 +68,7 @@ All text (chart labels, counters, event-rate value) is rendered as **DOM**; canv
 ## Quick start
 
 ```powershell
-# 1. Node.js 20+ (the only runtime dependency; the server has zero npm packages)
+# 1. Node.js 22+ (the only runtime dependency; the server has zero npm packages)
 winget install OpenJS.NodeJS.LTS
 
 # 2. Unpack this project and run the installer (writes autostart + starts the server)
@@ -92,7 +88,7 @@ Full prerequisites and troubleshooting: [INSTALL.md](INSTALL.md).
 |---|---|
 | `dsh-hud/server.mjs` | Data service: incremental session decoding, SSE, media/external-AI/usage proxies |
 | `dsh-hud/bridge.js` | Bridge injected into HALOFLUX: live linking, panels, localization, wallpaper mode |
-| `dsh-hud/fix-wallpaper-screen.ps1` | Picks the right screen automatically (iPad/spacedesk first, else primary) |
+| `dsh-hud/fix-wallpaper-screen.ps1` | Starts the spacedesk-only check via tablet-lively.ps1 |
 | `dsh-hud/media.ps1` | System media session (prev/play/next) |
 | `dsh-hud/external.ps1` | ChatGPT desktop state via UI Automation |
 | `dsh-hud/wall-proj/` | Lively / Wallpaper Engine wallpaper project |

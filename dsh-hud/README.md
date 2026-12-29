@@ -6,6 +6,10 @@
 - 作者：竹子Away（ACyCar1o） · [B 站](https://space.bilibili.com/8124574)
 - 许可：脚本 **MIT**；视觉 `haloflux/` 为 **PolyForm Noncommercial 1.0.0**（详见 ../NOTICE.md）
 
+## 共振 RESONANCE
+
+`codex-stats.mjs` 从本地会话日志汇总用量。`server.mjs` 通过 `/shared-stats` 提供双来源统计。`tablet-lively.ps1` 通过 Lively 的本地接口确认平板设备 ID，详见[安装指南](../INSTALL.md)。
+
 ## 组成
 
 | 文件 | 作用 |
@@ -15,10 +19,10 @@
 | `agents.mjs` | 多 Agent 探针：Codex / WorkBuddy / Claude Code |
 | `external.ps1` / `workbuddy-probe.ps1` | ChatGPT UIA 探针 / WorkBuddy 备用 OCR 探针 |
 | `media.ps1` | 系统媒体会话读写 |
-| `fix-wallpaper-screen.ps1` | 自动选屏（spacedesk/iPad 优先） |
+| `fix-wallpaper-screen.ps1` | 仅恢复空白的 spacedesk 副屏 |
 | `daemon.ps1` | 无窗口守护：node 掉线 3–10 秒自动拉起、Lively 掉线自动重开 |
 | `stack.ps1` | 后台维护：清重复实例 + 重启 + 自愈测试 |
-| `start.ps1` | 一次性设置：选屏 + 解锁监听 + 确保守护在跑 |
+| `start.ps1` | 一次性设置：平板重连监听 + 确保守护在跑 |
 | `recover-wallpaper.cmd` | 壁纸丢了双击恢复 |
 | `wall-proj/` | Lively / Wallpaper Engine 壁纸工程 |
 
